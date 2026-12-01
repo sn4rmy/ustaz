@@ -24,6 +24,8 @@ class Item(Base):
     difficulty: Mapped[int] = mapped_column(SmallInteger, server_default="1")
     # The task asks for ORDER BY, so the order of rows is graded too.
     ordered: Mapped[bool] = mapped_column(server_default=false())
+    # "bank" for hand-written items from the seed, "generated" for items from the LLM.
+    source: Mapped[str] = mapped_column(String(20), server_default="bank")
 
 
 class Attempt(Base):

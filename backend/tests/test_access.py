@@ -127,29 +127,35 @@ def test_tokens_of_deleted_user_stop_working(
 
 ADMIN_REQUESTS = {
     "create_course": (
+        "POST",
         "/api/courses",
         {"json": {"title": "SQL", "language": "ru"}},
     ),
     "create_topic": (
+        "POST",
         "/api/courses/1/topics",
         {"json": {"title": "JOIN", "position": 1}},
     ),
     "upload_material": (
+        "POST",
         "/api/courses/1/materials",
         {
             "data": {"title": "Notes"},
             "files": {"file": ("notes.md", b"# Notes", "text/markdown")},
         },
     ),
+    "list_materials": ("GET", "/api/courses/1/materials", {}),
+    "list_topic_items": ("GET", "/api/admin/topics/1/items", {}),
+    "list_traces": ("GET", "/api/admin/traces", {}),
 }
 
 
 @pytest.mark.parametrize("name", ADMIN_REQUESTS)
 def test_student_cannot_use_admin_endpoints(client: TestClient, name: str) -> None:
-    url, body = ADMIN_REQUESTS[name]
+    method, url, body = ADMIN_REQUESTS[name]
     headers = bearer(login(client)["access_token"])
 
-    response = client.post(url, headers=headers, **body)
+    response = client.request(method, url, headers=headers, **body)
 
     assert response.status_code == 403
     assert response.json() == {"detail": "admin_required"}
