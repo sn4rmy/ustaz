@@ -2,12 +2,12 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AdminUser, DbSession, get_current_user, require_admin
 from app.llm import LLMError
-from app.models import Course, Topic
+from app.models import Chunk, Course, Material, Topic
 from app.rag import MaterialError, add_material
 from app.schemas.course import (
     CourseCreate,
@@ -67,6 +67,22 @@ def create_topic(course_id: int, data: TopicCreate, db: DbSession) -> TopicOut:
     db.add(topic)
     db.commit()
     return TopicOut.model_validate(topic)
+
+
+@router.get("/{course_id}/materials", dependencies=[Depends(require_admin)])
+def list_materials(course_id: int, db: DbSession) -> list[MaterialOut]:
+    get_course(db, course_id)
+    rows = db.execute(
+        select(Material.id, Material.title, func.count(Chunk.id))
+        .outerjoin(Chunk, Chunk.material_id == Material.id)
+        .where(Material.course_id == course_id)
+        .group_by(Material.id)
+        .order_by(Material.id)
+    )
+    return [
+        MaterialOut(id=material_id, title=title, chunks_count=chunks_count)
+        for material_id, title, chunks_count in rows
+    ]
 
 
 @router.post("/{course_id}/materials", status_code=status.HTTP_201_CREATED)
