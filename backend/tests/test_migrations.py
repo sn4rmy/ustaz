@@ -25,6 +25,7 @@ TABLES = {
     "messages",
     "items",
     "attempts",
+    "mastery",
     "agent_traces",
 }
 
@@ -68,6 +69,8 @@ def test_upgrade_creates_tables_and_downgrade_removes_them(
     with engine.connect() as conn:
         assert set(inspect(conn).get_table_names()) == TABLES | {"alembic_version"}
         assert vector_extension_installed(conn)
+        item_columns = {column["name"] for column in inspect(conn).get_columns("items")}
+        assert "source" in item_columns
 
     command.downgrade(config, "base")
     with engine.connect() as conn:
