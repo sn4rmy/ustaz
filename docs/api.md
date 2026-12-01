@@ -1,6 +1,6 @@
 # API
 
-Контракт между frontend и backend для Milestone 2. Формат запросов и ответов меняется только через PR с правкой этого файла.
+Контракт между frontend и backend для Milestone 2 и 3. Части, которых ещё нет в backend, помечены номером задачи, например «(T30)»: до неё frontend работает на тестовых данных. Формат запросов и ответов меняется только через PR с правкой этого файла.
 
 ## Общее
 
@@ -17,9 +17,9 @@
 | 401 | Нет токена (`not_authenticated`), токен неверный или просрочен (`invalid_token`) |
 | 403 | Нет прав: нужен администратор (`admin_required`) |
 | 404 | Объект не найден |
-| 409 | Конфликт: e-mail уже занят |
+| 409 | Конфликт: e-mail уже занят (`email_taken`); нечего разбирать (`no_error_to_review`, T31) |
 | 422 | Поля не прошли проверку |
-| 429 | Дневной лимит сообщений: `{"detail": "daily_limit_reached"}` |
+| 429 | Дневной лимит сообщений (`daily_limit_reached`); слишком частые запросы (`too_many_requests`, T41, необязательно) с заголовком `Retry-After` — через сколько секунд можно повторить |
 
 ## Служебное
 
@@ -160,6 +160,21 @@ E-mail сохраняется в нижнем регистре: `Aliya@Mail.com`
 
 Ошибки: 400 `unsupported_file_type` (не PDF, `.md` или `.txt`), `unreadable_file` (повреждённый PDF или текст не в UTF-8), `empty_material` (в файле нет текста); 404 `course_not_found`; 503 `llm_unavailable` (не удалось посчитать эмбеддинги, материал не сохранён).
 
+### GET /api/courses/{course_id}/materials
+
+Только администратор. Материалы курса в порядке загрузки, `chunks_count` — число фрагментов для поиска.
+
+Ответ 200:
+
+```json
+[
+  {"id": 3, "title": "Конспект: JOIN", "chunks_count": 12},
+  {"id": 4, "title": "Конспект: GROUP BY", "chunks_count": 9}
+]
+```
+
+Ошибки: 404 `course_not_found`.
+
 ## Чат
 
 Одно сообщение студента — один ответ ассистента. Ответ приходит целиком, без стриминга.
@@ -203,7 +218,7 @@ E-mail сохраняется в нижнем регистре: `Aliya@Mail.com`
 
 ### POST /api/sessions/{session_id}/messages
 
-Запрос. `content` — от 1 до 4000 символов. `topic_id` и `action` необязательные. `action` — `explain` (объяснение) или `hint` (наводящий вопрос), по умолчанию `explain`. Если у студента есть задание без попытки, backend сам отвечает в режиме `hint`. Указанная тема запоминается в сессии для следующих сообщений. Ответ — на языке из профиля пользователя.
+Запрос. `content` — от 1 до 4000 символов. `topic_id` и `action` необязательные. `action` — `explain` (объяснение), `hint` (наводящий вопрос) или `review_error` (разбор последней неверной попытки, T31), по умолчанию `explain`. Если у студента есть задание без попытки, backend сам отвечает в режиме `hint`. Указанная тема запоминается в сессии для следующих сообщений. Ответ — на языке из профиля пользователя.
 
 ```json
 {"content": "Что делает GROUP BY?", "topic_id": 3, "action": "explain"}
@@ -225,9 +240,40 @@ E-mail сохраняется в нижнем регистре: `Aliya@Mail.com`
 
 Если в материалах курса ответа нет, `citations` пустой, а в `content` об этом сказано прямо.
 
-Ошибки: 404 `session_not_found`, `topic_not_found` (темы нет или она из другого курса); 429 `daily_limit_reached` — исчерпан дневной лимит плана Free; 503 `llm_unavailable` — модель не ответила, сообщение не сохранено и в лимит не засчитано.
+`review_error` (T31): Teacher объясняет ошибку по диагнозу экзаменатора — условию задания, запросу студента, тегам ошибки и тексту ошибки SQL. Эталона Teacher не видит и исправленный запрос целиком не пишет. Сообщение считается в дневной лимит. Обычно его отправляет кнопка «Разобрать ошибку» на странице задания.
+
+```json
+{"content": "Разбери мою ошибку", "action": "review_error"}
+```
+
+Ошибки: 404 `session_not_found`, `topic_not_found` (темы нет или она из другого курса); 409 `no_error_to_review` — в сессии нет попытки или последняя попытка верная (T31); 429 `daily_limit_reached` — исчерпан дневной лимит плана Free; 503 `llm_unavailable` — модель не ответила, сообщение не сохранено и в лимит не засчитано.
 
 Сообщения с `ai_generated: true` frontend показывает с пометкой «Сгенерировано ИИ».
+
+## Наставник (T30)
+
+Mentor решает, что делать дальше, по карте освоения тем. LLM не вызывается, поэтому в дневной лимит не считается. Текст карточки frontend собирает из переводов по `action`.
+
+### POST /api/sessions/{session_id}/next
+
+Тело запроса пустое.
+
+Ответ 200 — решение наставника (`MentorDecision`):
+
+```json
+{"action": "practice", "topic_id": 1, "topic_title": "SELECT и WHERE", "p_known": 0.58, "threshold": 0.95}
+```
+
+| `action` | Когда | Что предлагает frontend |
+|---|---|---|
+| `learn` | Тема ещё не объяснялась в сессии и попыток по ней нет | Объяснить тему (сообщение `explain`) |
+| `practice` | Вероятность освоения ниже порога | Задание по теме |
+| `next_topic` | Тема освоена; `topic_id` — следующая неосвоенная тема | Перейти на тему |
+| `course_done` | Освоены все темы; `topic_id`, `topic_title` и `p_known` — `null` | Открыть прогресс |
+
+`p_known` — вероятность освоения темы от 0 до 1 по модели BKT, `threshold` — порог освоения.
+
+Ошибки: 404 `session_not_found`.
 
 ## Задания
 
@@ -273,17 +319,20 @@ E-mail сохраняется в нижнем регистре: `Aliya@Mail.com`
 
 `answer` — от 1 до 4000 символов, пробелы по краям обрезаются.
 
-Ответ 201:
+Ответ 201. Поля `misconception_tags` (T31), `mastery` и `next` (T30) появятся в указанных задачах.
 
 ```json
 {
   "attempt_id": 45,
-  "correct": true,
-  "score": 1.0,
-  "feedback_code": "correct",
+  "correct": false,
+  "score": 0.0,
+  "feedback_code": "wrong_result",
   "columns": ["name", "name"],
   "rows": [["Айгерим Садыкова", "Разработка"], ["Ержан Мукашев", "Разработка"]],
-  "error": null
+  "error": null,
+  "misconception_tags": ["missing_rows"],
+  "mastery": {"topic_id": 4, "p_before": 0.48, "p_after": 0.31, "mastered": false},
+  "next": {"action": "practice", "topic_id": 4, "topic_title": "JOIN", "p_known": 0.31, "threshold": 0.95}
 }
 ```
 
@@ -296,8 +345,139 @@ E-mail сохраняется в нижнем регистре: `Aliya@Mail.com`
   - `the result has more than 1000 rows`;
   - `the query returned no result` — пустой запрос или только комментарий.
 - После верной попытки задание закрывается; после неверной остаётся открытым, можно пробовать снова.
+- `misconception_tags` (T31) — диагноз ошибки. Его ставит код по сравнению результатов, а не LLM. При верном ответе список пустой. Список тегов фиксированный, текст для пользователя frontend берёт из переводов по коду тега:
+
+  | Тег | Когда |
+  |---|---|
+  | `sql_error` | Запрос не выполнился |
+  | `wrong_columns` | Другое число или набор столбцов |
+  | `missing_rows` | Не хватает строк эталона |
+  | `extra_rows` | Есть лишние строки |
+  | `wrong_values` | Строк столько же, но значения другие |
+  | `wrong_order` | Данные совпали, порядок нет (когда задание требует сортировку) |
+
+- `mastery` (T30) — вероятность освоения темы до и после этой попытки по модели BKT; `mastered` — достигнут ли порог.
+- `next` (T30) — следующее решение наставника в том же виде, что в `POST /api/sessions/{session_id}/next`.
 
 Ошибки: 404 `session_not_found`, `item_not_found` (задания нет или оно из другого курса); 422 — пустой или слишком длинный `answer`.
+
+## Прогресс (T30)
+
+### GET /api/progress?course_id=1
+
+Карта освоения тем курса и последние 20 попыток студента в этом курсе, новые сверху.
+
+Ответ 200:
+
+```json
+{
+  "threshold": 0.95,
+  "topics": [
+    {"topic_id": 1, "title": "SELECT и WHERE", "position": 1, "p_known": 0.97, "attempts_count": 6, "mastered": true},
+    {"topic_id": 2, "title": "Сортировка и LIMIT", "position": 2, "p_known": 0.31, "attempts_count": 2, "mastered": false},
+    {"topic_id": 3, "title": "Агрегаты и GROUP BY", "position": 3, "p_known": 0.1, "attempts_count": 0, "mastered": false}
+  ],
+  "recent_attempts": [
+    {"attempt_id": 45, "item_id": 10, "topic_id": 2, "prompt": "Выведите трёх самых высокооплачиваемых сотрудников...", "correct": false, "created_at": "2026-11-30T10:15:00Z"}
+  ]
+}
+```
+
+Темы — по `position`. Если по теме ещё не было попыток, `p_known` — начальное значение модели, `attempts_count` — 0.
+
+Ошибки: 404 `course_not_found`; 422 — нет `course_id`.
+
+## Администратор
+
+Только для `role: admin`, студент получает 403 `admin_required`. Список материалов курса — в разделе «Курсы и материалы».
+
+### GET /api/admin/topics/{topic_id}/items
+
+Задания темы, сначала лёгкие. Это единственный ответ API с эталоном `answer_key`. `source` — `bank` (банк заданий) или `generated` (создано LLM, T38).
+
+Ответ 200:
+
+```json
+[
+  {
+    "id": 10,
+    "topic_id": 4,
+    "type": "sql_query",
+    "prompt": "Выведите имя каждого сотрудника и название его отдела...",
+    "answer_key": "SELECT e.name, d.name FROM employees e JOIN departments d ON d.id = e.department_id",
+    "difficulty": 1,
+    "ordered": false,
+    "source": "bank"
+  }
+]
+```
+
+Ошибки: 404 `topic_not_found`.
+
+### GET /api/admin/traces
+
+Журнал агентов: каждый вызов агента — одна строка, новые сверху.
+
+Параметры, все необязательные: `session_id`; `agent` — `teacher`, `examiner` или `mentor`; `limit` — от 1 до 100, по умолчанию 50; `offset` — по умолчанию 0.
+
+```
+GET /api/admin/traces?session_id=10&agent=teacher&limit=50&offset=0
+```
+
+Ответ 200:
+
+```json
+[
+  {
+    "id": 301,
+    "session_id": 10,
+    "user_email": "student@example.com",
+    "agent": "teacher",
+    "model": "gemini-2.5-flash",
+    "tokens_in": 1840,
+    "tokens_out": 210,
+    "latency_ms": 2350,
+    "created_at": "2026-11-30T10:16:02Z",
+    "input": {"mode": "hint", "question": "Как решить?", "topic_title": "JOIN", "task_prompt": "Выведите имя каждого сотрудника..."},
+    "output": {"text": "Подумайте, какое условие связывает две таблицы...", "citations": [{"material_id": 3, "material_title": "Конспект: JOIN", "chunk_id": 41}]}
+  },
+  {
+    "id": 300,
+    "session_id": 10,
+    "user_email": "student@example.com",
+    "agent": "examiner",
+    "model": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "latency_ms": 12,
+    "created_at": "2026-11-30T10:15:40Z",
+    "input": {"action": "next_item", "topic_id": 4},
+    "output": {"item_id": 10}
+  }
+]
+```
+
+`model` — `null`, если агент не вызывал LLM (проверка в песочнице, решения наставника). Состав `input` и `output` зависит от агента и режима.
+
+Ошибки: 422 — неизвестный `agent`, `limit` или `offset` вне диапазона.
+
+### POST /api/admin/topics/{topic_id}/items/generate (T38, необязательно)
+
+Examiner через LLM предлагает SQL-задания по теме. Каждое проверяется: эталон должен выполниться в песочнице без ошибки и вернуть хотя бы одну строку, иначе задание отбрасывается. Сохранённые задания получают `source: generated`.
+
+Запрос: `count` — от 1 до 5, `difficulty` — от 1 до 3.
+
+```json
+{"count": 3, "difficulty": 1}
+```
+
+Ответ 201: `created` — сохранённые задания в том же виде, что в `GET /api/admin/topics/{topic_id}/items`; `rejected` — сколько отброшено песочницей.
+
+```json
+{"created": [{"id": 21, "topic_id": 4, "type": "sql_query", "prompt": "...", "answer_key": "SELECT ...", "difficulty": 1, "ordered": false, "source": "generated"}], "rejected": 1}
+```
+
+Ошибки: 404 `topic_not_found`; 503 `llm_unavailable`.
 
 ## Оплата
 
