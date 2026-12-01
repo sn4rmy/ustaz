@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -17,11 +18,7 @@ def add_material(
     data: bytes,
     uploaded_by: int | None,
 ) -> tuple[Material, int]:
-    chunks = split_text(extract_text(filename, data))
-    if not chunks:
-        raise MaterialError("empty_material")
-    # Embeddings come first: if the provider fails, nothing is written.
-    vectors = embed(chunks, "document")
+    chunks, vectors = embed_file(filename, data)
 
     material = Material(
         course_id=course_id, title=title, file_path="", uploaded_by=uploaded_by
@@ -29,11 +26,37 @@ def add_material(
     db.add(material)
     db.flush()
     material.file_path = save_file(material.id, filename, data)
+    add_chunks(db, material.id, chunks, vectors)
+    return material, len(chunks)
+
+
+def replace_material(
+    db: Session, material: Material, filename: str, data: bytes
+) -> int:
+    # The material keeps its id: saved chat citations point to it.
+    chunks, vectors = embed_file(filename, data)
+
+    db.execute(delete(Chunk).where(Chunk.material_id == material.id))
+    material.file_path = save_file(material.id, filename, data)
+    add_chunks(db, material.id, chunks, vectors)
+    return len(chunks)
+
+
+def embed_file(filename: str, data: bytes) -> tuple[list[str], list[list[float]]]:
+    chunks = split_text(extract_text(filename, data))
+    if not chunks:
+        raise MaterialError("empty_material")
+    # Embeddings come first: if the provider fails, nothing is written.
+    return chunks, embed(chunks, "document")
+
+
+def add_chunks(
+    db: Session, material_id: int, chunks: list[str], vectors: list[list[float]]
+) -> None:
     db.add_all(
-        Chunk(material_id=material.id, position=position, text=text, embedding=vector)
+        Chunk(material_id=material_id, position=position, text=text, embedding=vector)
         for position, (text, vector) in enumerate(zip(chunks, vectors, strict=True))
     )
-    return material, len(chunks)
 
 
 def save_file(material_id: int, filename: str, data: bytes) -> str:

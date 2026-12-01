@@ -130,13 +130,17 @@ def test_describe_lists_tables_and_columns() -> None:
     ]
 
 
-def test_seed_has_three_runnable_items_per_topic() -> None:
+def test_seed_has_enough_runnable_items_per_topic() -> None:
     fixture = FIXTURE_PATH.read_text(encoding="utf-8")
     items = load_items()
 
     assert list(items) == TOPICS
     for topic_items in items.values():
-        assert len(topic_items) == 3
+        # After one wrong answer BKT needs about five right ones to reach mastery.
+        assert 8 <= len(topic_items) <= 10
+        assert {item["difficulty"] for item in topic_items} == {1, 2, 3}
+        prompts = [item["prompt"] for item in topic_items]
+        assert len(set(prompts)) == len(prompts)
         for item in topic_items:
             result = run_query(fixture, item["answer_key"])
             assert result.rows, item["answer_key"]
