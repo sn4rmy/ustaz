@@ -1,4 +1,5 @@
 import ast
+import json
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,17 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import AgentTrace, Course, Item, StudySession, Topic, UsageDaily
+from app.llm import fake
+from app.models import (
+    AgentTrace,
+    Attempt,
+    Course,
+    Item,
+    Message,
+    StudySession,
+    Topic,
+    UsageDaily,
+)
 from app.orchestrator.graph import MAX_STEPS, TurnContext, turn_graph
 from app.orchestrator.state import SessionState
 from app.rag import add_material
@@ -26,6 +37,7 @@ INSERT INTO employees VALUES (1, 'Aliya', 300), (2, 'Bolat', 500), (3, 'Dana', 4
 """
 ANSWER_KEY = "SELECT name FROM employees WHERE salary > 350 /* secret key */"
 RIGHT = "SELECT name FROM employees WHERE salary >= 400"
+WRONG = "SELECT name FROM employees WHERE salary >= 300"
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 
 
@@ -197,6 +209,107 @@ def test_study_cycle_changes_mastery(
     ]
     assert all(t.model is None for t in traces)
     assert all("secret key" not in str(t.input) + str(t.output) for t in traces)
+
+
+def teacher_trace(engine: Engine) -> AgentTrace:
+    with Session(engine) as db:
+        return db.scalars(select(AgentTrace).where(AgentTrace.agent == "teacher")).one()
+
+
+def test_review_error_gets_diagnosis_but_not_answer_key(
+    client: TestClient,
+    headers: dict[str, str],
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list] = []
+
+    def generate(model: str, system: str, messages: list) -> tuple[str, int, int]:
+        calls.append([system, messages])
+        return "Your WHERE keeps too many rows.\nSOURCES: 1", 10, 5
+
+    monkeypatch.setattr(fake, "generate", generate)
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
+    attempt = client.post(
+        "/api/sessions/1/attempts",
+        headers=headers,
+        json={"item_id": 1, "answer": WRONG},
+    ).json()
+
+    response = client.post(
+        "/api/sessions/1/messages",
+        headers=headers,
+        json={"content": "Review my mistake", "action": "review_error"},
+    )
+
+    assert attempt["misconception_tags"] == ["extra_rows"]
+    assert response.status_code == 201
+    assert response.json()["content"] == "Your WHERE keeps too many rows."
+    trace = teacher_trace(test_engine)
+    assert trace.input["mode"] == "review_error"
+    assert trace.input["task_prompt"] == "Rich employees"
+    assert trace.input["student_query"] == WRONG
+    assert trace.input["misconception_tags"] == ["extra_rows"]
+    assert "secret key" not in json.dumps(trace.input)
+    assert "secret key" not in json.dumps(calls)
+    assert "Mode: review_error" in calls[0][0]
+    with Session(test_engine) as db:
+        saved = db.scalars(select(Attempt)).one()
+        assert saved.misconception_tags == ["extra_rows"]
+        assert "secret key" not in json.dumps(db.get_one(StudySession, 1).state)
+        assert db.scalar(select(UsageDaily.messages_count)) == 1
+
+
+def test_review_error_without_wrong_attempt_is_409(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    review = {"content": "Review my mistake", "action": "review_error"}
+    url = "/api/sessions/1/messages"
+
+    no_attempt = client.post(url, headers=headers, json=review)
+    client.post(
+        "/api/sessions/1/attempts",
+        headers=headers,
+        json={"item_id": 1, "answer": RIGHT},
+    )
+    after_right = client.post(url, headers=headers, json=review)
+
+    assert no_attempt.status_code == after_right.status_code == 409
+    assert after_right.json() == {"detail": "no_error_to_review"}
+    with Session(test_engine) as db:
+        assert db.scalar(select(func.count()).select_from(UsageDaily)) == 0
+        assert db.scalar(select(func.count()).select_from(Message)) == 0
+
+
+@pytest.mark.usefixtures("headers")
+def test_open_new_task_does_not_turn_review_into_hint(test_engine: Engine) -> None:
+    # The task with the error is reviewed even though a task without an attempt is open.
+    state = turn_state(
+        event="message",
+        user_message="Review my mistake",
+        history=[],
+        action="review_error",
+        pending_item_id=1,
+        last_grade={
+            "attempt_id": 1,
+            "item_id": 1,
+            "topic_id": 1,
+            "correct": False,
+            "feedback_code": "sql_error",
+            "tags": ["sql_error"],
+            "answer": "SELECT nme FROM employees",
+            "error": "no such column: nme",
+        },
+    )
+    with Session(test_engine) as db:
+        turn_graph.invoke(
+            state, {"recursion_limit": MAX_STEPS}, context=TurnContext(db)
+        )
+        db.commit()
+
+    trace = teacher_trace(test_engine)
+    assert trace.input["mode"] == "review_error"
+    assert trace.input["sql_error"] == "no such column: nme"
 
 
 def imported_modules(path: Path) -> set[str]:

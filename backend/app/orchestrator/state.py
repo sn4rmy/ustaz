@@ -44,7 +44,8 @@ class SessionState(TypedDict, total=False):
     # Topics the Teacher has explained in this session.
     explained_topic_ids: list[int]
     pending_item_id: int | None
-    # Grade of the last attempt without the answer key.
+    # Last attempt: grade, tags, the student's query and the SQLite error.
+    # Never the answer key: the Teacher reads this for review_error.
     last_grade: dict | None
     # Last messages of the session instead of an LLM-written summary.
     history: list[ChatMessage]

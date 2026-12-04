@@ -23,7 +23,7 @@ class SessionOut(BaseModel):
 class MessageCreate(BaseModel):
     content: MessageText
     topic_id: int | None = None
-    action: Literal["explain", "hint"] | None = None
+    action: Literal["explain", "hint", "review_error"] | None = None
 
 
 class Citation(BaseModel):
