@@ -37,5 +37,6 @@ class AttemptOut(BaseModel):
     columns: list[str]
     rows: list[list[Cell]]
     error: str | None
+    misconception_tags: list[str]
     mastery: MasteryChangeOut
     next: MentorDecisionOut

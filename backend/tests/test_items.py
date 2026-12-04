@@ -163,6 +163,7 @@ def test_right_answer_is_correct_and_closes_task(
         "columns": ["name"],
         "rows": [["Bolat"], ["Dana"]],
         "error": None,
+        "misconception_tags": [],
     }
     state = session_state(test_engine)
     assert state["pending_item_id"] is None
@@ -172,6 +173,9 @@ def test_right_answer_is_correct_and_closes_task(
         "topic_id": 1,
         "correct": True,
         "feedback_code": "correct",
+        "tags": [],
+        "answer": RIGHT,
+        "error": None,
     }
     with Session(test_engine) as db:
         saved = db.get(Attempt, 1)
