@@ -1,0 +1,224 @@
+import ast
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from langgraph.errors import GraphRecursionError
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models import AgentTrace, Course, Item, StudySession, Topic, UsageDaily
+from app.orchestrator.graph import MAX_STEPS, TurnContext, turn_graph
+from app.orchestrator.state import SessionState
+from app.rag import add_material
+
+STUDENT = {
+    "email": "student@example.com",
+    "password": "secret123",
+    "name": "Aliya",
+    "language": "ru",
+}
+NOTES = "# WHERE\n\nWHERE keeps only the rows for which the condition is true."
+FIXTURE = """
+CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER);
+INSERT INTO employees VALUES (1, 'Aliya', 300), (2, 'Bolat', 500), (3, 'Dana', 400);
+"""
+ANSWER_KEY = "SELECT name FROM employees WHERE salary > 350 /* secret key */"
+RIGHT = "SELECT name FROM employees WHERE salary >= 400"
+APP_DIR = Path(__file__).resolve().parents[1] / "app"
+
+
+@pytest.fixture(autouse=True)
+def materials_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "materials_dir", str(tmp_path))
+
+
+@pytest.fixture
+def headers(client: TestClient, test_engine: Engine) -> dict[str, str]:
+    with Session(test_engine) as db:
+        db.add(Course(title="SQL", language="en"))
+        db.flush()
+        db.add_all(
+            [
+                Topic(course_id=1, title="WHERE", position=1),
+                Topic(course_id=1, title="ORDER BY", position=2),
+            ]
+        )
+        db.flush()
+        db.add(
+            Item(
+                topic_id=1,
+                type="sql_query",
+                prompt="Rich employees",
+                answer_key=ANSWER_KEY,
+                fixture=FIXTURE,
+            )
+        )
+        add_material(db, 1, "WHERE notes", "notes.md", NOTES.encode(), None)
+        db.commit()
+
+    client.post("/api/auth/register", json=STUDENT)
+    credentials = {"email": STUDENT["email"], "password": STUDENT["password"]}
+    tokens = client.post("/api/auth/login", json=credentials).json()
+    student = {"Authorization": f"Bearer {tokens['access_token']}"}
+    client.post("/api/sessions", headers=student, json={"course_id": 1})
+    return student
+
+
+def turn_state(**fields: object) -> SessionState:
+    return {
+        "student_id": 1,
+        "session_id": 1,
+        "course_id": 1,
+        "language": "ru",
+        "current_topic_id": 1,
+        "pending_item_id": None,
+        **fields,
+    }
+
+
+EVENTS: list[tuple[SessionState, list[str]]] = [
+    (
+        turn_state(event="message", user_message="What is WHERE?", history=[]),
+        ["route", "teacher", "respond"],
+    ),
+    (turn_state(event="next"), ["route", "mentor_plan", "respond"]),
+    (turn_state(event="give_item"), ["route", "examiner_give", "respond"]),
+    (
+        turn_state(event="attempt", item_id=1, answer=RIGHT),
+        ["route", "examiner_grade", "mentor_update", "mentor_plan", "respond"],
+    ),
+]
+
+
+@pytest.mark.parametrize(("state", "nodes"), EVENTS)
+def test_each_event_has_its_route(
+    headers: dict[str, str], test_engine: Engine, state: SessionState, nodes: list[str]
+) -> None:
+    with Session(test_engine) as db:
+        updates = turn_graph.stream(
+            state,
+            {"recursion_limit": MAX_STEPS},
+            context=TurnContext(db),
+            stream_mode="updates",
+        )
+        assert [node for update in updates for node in update] == nodes
+
+
+@pytest.mark.usefixtures("headers")
+def test_step_limit_stops_the_graph(test_engine: Engine) -> None:
+    # The attempt has the longest route, 5 steps; a lower limit breaks it.
+    state = turn_state(event="attempt", item_id=1, answer=RIGHT)
+    with Session(test_engine) as db, pytest.raises(GraphRecursionError):
+        turn_graph.invoke(state, {"recursion_limit": 4}, context=TurnContext(db))
+
+
+def test_next_suggests_to_learn_first_topic(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    response = client.post("/api/sessions/1/next", headers=headers)
+
+    assert response.status_code == 200
+    prior = response.json()["p_known"]
+    assert response.json() == {
+        "action": "learn",
+        "topic_id": 1,
+        "topic_title": "WHERE",
+        "p_known": prior,
+        "threshold": settings.mastery_threshold,
+    }
+    with Session(test_engine) as db:
+        trace = db.scalars(select(AgentTrace)).one()
+        assert db.scalar(select(func.count()).select_from(UsageDaily)) == 0
+    assert (trace.agent, trace.model) == ("mentor", None)
+    assert trace.input == {
+        "action": "plan",
+        "current_topic_id": None,
+        "explained_topic_ids": [],
+        "mastery": {"1": prior, "2": prior},
+    }
+    assert trace.output["action"] == "learn"
+
+
+def test_explanation_is_remembered_but_hint_is_not(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    question = {"content": "What is WHERE?", "topic_id": 1, "action": "explain"}
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
+
+    # The task is open and has no attempt, so this explain turns into a hint.
+    client.post("/api/sessions/1/messages", headers=headers, json=question)
+    assert client.post("/api/sessions/1/next", headers=headers).json()["action"] == (
+        "learn"
+    )
+
+    with Session(test_engine) as db:
+        db.get_one(StudySession, 1).state = {"pending_item_id": None}
+        db.commit()
+    client.post("/api/sessions/1/messages", headers=headers, json=question)
+
+    with Session(test_engine) as db:
+        assert db.get_one(StudySession, 1).state["explained_topic_ids"] == [1]
+    assert client.post("/api/sessions/1/next", headers=headers).json()["action"] == (
+        "practice"
+    )
+
+
+def test_study_cycle_changes_mastery(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    first = client.post("/api/sessions/1/next", headers=headers).json()
+    item = client.post(
+        "/api/sessions/1/items/next", headers=headers, json={"topic_id": 1}
+    ).json()
+    attempt = client.post(
+        "/api/sessions/1/attempts",
+        headers=headers,
+        json={"item_id": item["id"], "answer": RIGHT},
+    ).json()
+    second = client.post("/api/sessions/1/next", headers=headers).json()
+
+    assert first["action"] == "learn"
+    assert attempt["mastery"]["p_before"] == first["p_known"]
+    assert attempt["mastery"]["p_after"] > first["p_known"]
+    assert attempt["next"] == second
+    assert second["action"] == "practice"
+    assert second["p_known"] == attempt["mastery"]["p_after"]
+    with Session(test_engine) as db:
+        traces = db.scalars(select(AgentTrace).order_by(AgentTrace.id)).all()
+    assert [(t.agent, t.input["action"]) for t in traces] == [
+        ("mentor", "plan"),
+        ("examiner", "next_item"),
+        ("examiner", "grade"),
+        ("mentor", "update"),
+        ("mentor", "plan"),
+        ("mentor", "plan"),
+    ]
+    assert all(t.model is None for t in traces)
+    assert all("secret key" not in str(t.input) + str(t.output) for t in traces)
+
+
+def imported_modules(path: Path) -> set[str]:
+    modules: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module)
+        elif isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+    return modules
+
+
+def test_agents_are_called_only_by_orchestrator() -> None:
+    # Agents never call each other; only the orchestrator calls them.
+    for path in APP_DIR.rglob("*.py"):
+        package = path.relative_to(APP_DIR).parts[0]
+        agent_imports = {
+            module
+            for module in imported_modules(path)
+            if module == "app.agents" or module.startswith("app.agents.")
+        }
+        if package == "agents":
+            assert not agent_imports, f"{path.name} imports another agent"
+        elif package != "orchestrator":
+            assert not agent_imports, f"{path} calls an agent past the orchestrator"

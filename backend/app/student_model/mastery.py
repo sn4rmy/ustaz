@@ -1,7 +1,20 @@
+from dataclasses import dataclass
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Mastery, Topic
 from app.student_model.bkt import BktParams, default_params, update
+
+
+@dataclass
+class TopicMastery:
+    topic_id: int
+    title: str
+    position: int
+    # The prior of the topic until the first attempt.
+    p_known: float
+    attempts_count: int
 
 
 def params_for(topic: Topic) -> BktParams:
@@ -25,3 +38,24 @@ def update_mastery(
     mastery.attempts_count += 1
     db.flush()
     return p_before, mastery.p_known
+
+
+def course_mastery(db: Session, user_id: int, course_id: int) -> list[TopicMastery]:
+    rows = db.execute(
+        select(Topic, Mastery)
+        .outerjoin(
+            Mastery, (Mastery.topic_id == Topic.id) & (Mastery.user_id == user_id)
+        )
+        .where(Topic.course_id == course_id)
+        .order_by(Topic.position, Topic.id)
+    ).all()
+    return [
+        TopicMastery(
+            topic_id=topic.id,
+            title=topic.title,
+            position=topic.position,
+            p_known=mastery.p_known if mastery else params_for(topic).prior,
+            attempts_count=mastery.attempts_count if mastery else 0,
+        )
+        for topic, mastery in rows
+    ]
