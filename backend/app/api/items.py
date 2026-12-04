@@ -2,11 +2,12 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
-from app.api.sessions import get_own_session
+from app.api.sessions import get_own_session, save_state, turn_state
 from app.models import Item, Topic
-from app.orchestrator.tasks import give_item, submit_attempt
+from app.orchestrator.graph import run_turn
 from app.sandbox import describe
 from app.schemas.item import AttemptCreate, AttemptOut, ItemOut, NextItemRequest
+from app.schemas.progress import MasteryChangeOut, MentorDecisionOut
 
 router = APIRouter(prefix="/sessions", tags=["items"])
 
@@ -32,11 +33,15 @@ def next_item(
     if topic is None or topic.course_id != session.course_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "topic_not_found")
 
-    item = give_item(db, session, user.id, topic.id)
-    if item is None:
+    state = turn_state(session, user, "give_item")
+    state["current_topic_id"] = topic.id
+    result = run_turn(db, state)
+    item_id = result["pending_item_id"]
+    if item_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no_items")
+    save_state(session, result)
     db.commit()
-    return to_item_out(item)
+    return to_item_out(db.get_one(Item, item_id))
 
 
 @router.post("/{session_id}/attempts", status_code=status.HTTP_201_CREATED)
@@ -53,14 +58,22 @@ def create_attempt(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "item_not_found")
 
     # No LLM call here, so attempts don't count toward the daily message limit.
-    attempt, result = submit_attempt(db, session, user.id, item, data.answer)
+    state = turn_state(session, user, "attempt")
+    state["item_id"] = item.id
+    state["answer"] = data.answer
+    result = run_turn(db, state)
+    save_state(session, result)
     db.commit()
+
+    grade = result["grade"]
     return AttemptOut(
-        attempt_id=attempt.id,
-        correct=result.correct,
-        score=result.score,
-        feedback_code=result.feedback_code,
-        columns=result.columns,
-        rows=[list(row) for row in result.rows],
-        error=result.error,
+        attempt_id=result["last_grade"]["attempt_id"],
+        correct=grade.correct,
+        score=grade.score,
+        feedback_code=grade.feedback_code,
+        columns=grade.columns,
+        rows=[list(row) for row in grade.rows],
+        error=grade.error,
+        mastery=MasteryChangeOut(**result["mastery_change"]),
+        next=MentorDecisionOut.model_validate(result["mentor_decision"]),
     )

@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.sandbox import Cell, TableSchema
+from app.schemas.progress import MasteryChangeOut, MentorDecisionOut
 
 AnswerText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
@@ -36,3 +37,5 @@ class AttemptOut(BaseModel):
     columns: list[str]
     rows: list[list[Cell]]
     error: str | None
+    mastery: MasteryChangeOut
+    next: MentorDecisionOut

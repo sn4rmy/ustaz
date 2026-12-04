@@ -13,6 +13,7 @@ from app.models import (
     Topic,
     UsageDaily,
 )
+from app.student_model import default_params, update
 
 STUDENT = {
     "email": "student@example.com",
@@ -128,7 +129,8 @@ def test_next_item_has_schema_and_opens_task(
         ],
         "difficulty": 1,
     }
-    assert session_state(test_engine) == {"current_topic_id": 1, "pending_item_id": 1}
+    state = session_state(test_engine)
+    assert (state["current_topic_id"], state["pending_item_id"]) == (1, 1)
     with Session(test_engine) as db:
         trace = db.scalars(select(AgentTrace)).one()
     assert trace.agent == "examiner"
@@ -144,7 +146,16 @@ def test_right_answer_is_correct_and_closes_task(
     response = attempt(client, headers, RIGHT)
 
     assert response.status_code == 201
-    assert response.json() == {
+    body = response.json()
+    prior = default_params().prior
+    assert body.pop("mastery") == {
+        "topic_id": 1,
+        "p_before": prior,
+        "p_after": pytest.approx(update(prior, True, default_params())),
+        "mastered": False,
+    }
+    assert body.pop("next")["action"] == "practice"
+    assert body == {
         "attempt_id": 1,
         "correct": True,
         "score": 1.0,
@@ -156,7 +167,9 @@ def test_right_answer_is_correct_and_closes_task(
     state = session_state(test_engine)
     assert state["pending_item_id"] is None
     assert state["last_grade"] == {
+        "attempt_id": 1,
         "item_id": 1,
+        "topic_id": 1,
         "correct": True,
         "feedback_code": "correct",
     }

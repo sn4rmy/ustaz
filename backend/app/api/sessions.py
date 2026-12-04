@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, DbSession
 from app.billing.limits import count_message
 from app.llm import ChatMessage, LLMError
-from app.models import Course, Message, StudySession, Topic
+from app.models import Course, Message, StudySession, Topic, User
 from app.orchestrator.graph import run_turn
-from app.orchestrator.state import PERSISTED_FIELDS, SessionState
+from app.orchestrator.state import PERSISTED_FIELDS, Event, SessionState
+from app.schemas.progress import MentorDecisionOut
 from app.schemas.session import MessageCreate, MessageOut, SessionCreate, SessionOut
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -41,6 +42,22 @@ def recent_history(db: Session, session_id: int) -> list[ChatMessage]:
     while history and history[0]["role"] == "assistant":
         history.pop(0)
     return history
+
+
+def turn_state(session: StudySession, user: User, event: Event) -> SessionState:
+    return {
+        **session.state,
+        "student_id": user.id,
+        "session_id": session.id,
+        "course_id": session.course_id,
+        "language": user.language,
+        "event": event,
+    }
+
+
+def save_state(session: StudySession, result: SessionState) -> None:
+    # A new dict, so SQLAlchemy notices the change of the JSONB column.
+    session.state = {field: result.get(field) for field in PERSISTED_FIELDS}
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -83,16 +100,10 @@ def send_message(
     # so a failed message is not counted.
     count_message(db, user.id)
 
-    state: SessionState = {
-        **session.state,
-        "student_id": user.id,
-        "session_id": session.id,
-        "course_id": session.course_id,
-        "language": user.language,
-        "history": recent_history(db, session.id),
-        "user_message": data.content,
-        "action": data.action,
-    }
+    state = turn_state(session, user, "message")
+    state["history"] = recent_history(db, session.id)
+    state["user_message"] = data.content
+    state["action"] = data.action
     if data.topic_id is not None:
         state["current_topic_id"] = data.topic_id
 
@@ -117,6 +128,16 @@ def send_message(
         ai_generated=True,
     )
     db.add(answer)
-    session.state = {field: result.get(field) for field in PERSISTED_FIELDS}
+    save_state(session, result)
     db.commit()
     return MessageOut.model_validate(answer)
+
+
+@router.post("/{session_id}/next")
+def next_step(session_id: int, user: CurrentUser, db: DbSession) -> MentorDecisionOut:
+    session = get_own_session(db, session_id, user.id)
+    # The Mentor works without an LLM, so this is not counted in the daily limit.
+    result = run_turn(db, turn_state(session, user, "next"))
+    save_state(session, result)
+    db.commit()
+    return MentorDecisionOut.model_validate(result["mentor_decision"])
