@@ -5,6 +5,7 @@ from app.sandbox.sqlite import (
     TableSchema,
     compare,
     describe,
+    normalize,
     run_query,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "TableSchema",
     "compare",
     "describe",
+    "normalize",
     "run_query",
 ]

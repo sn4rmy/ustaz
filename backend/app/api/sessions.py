@@ -8,7 +8,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.billing.limits import count_message
 from app.llm import ChatMessage, LLMError
 from app.models import Course, Message, StudySession, Topic, User
-from app.orchestrator.graph import run_turn
+from app.orchestrator.graph import NoErrorToReview, run_turn
 from app.orchestrator.state import PERSISTED_FIELDS, Event, SessionState
 from app.schemas.progress import MentorDecisionOut
 from app.schemas.session import MessageCreate, MessageOut, SessionCreate, SessionOut
@@ -109,6 +109,8 @@ def send_message(
 
     try:
         result = run_turn(db, state)
+    except NoErrorToReview:
+        raise HTTPException(status.HTTP_409_CONFLICT, "no_error_to_review") from None
     except LLMError as error:
         # The client gets only the code; the reason (429, bad key, timeout) is for us.
         logger.warning("Chat answer failed, LLM error: %s", error)

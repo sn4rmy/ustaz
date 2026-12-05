@@ -74,6 +74,7 @@ def create_attempt(
         columns=grade.columns,
         rows=[list(row) for row in grade.rows],
         error=grade.error,
+        misconception_tags=grade.misconception_tags,
         mastery=MasteryChangeOut(**result["mastery_change"]),
         next=MentorDecisionOut.model_validate(result["mentor_decision"]),
     )

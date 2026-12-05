@@ -30,6 +30,10 @@ class TurnContext:
     db: Session
 
 
+class NoErrorToReview(Exception):
+    pass
+
+
 def has_attempt(db: Session, user_id: int, item_id: int) -> bool:
     return bool(
         db.scalar(
@@ -59,6 +63,13 @@ def add_trace(
 def route(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
     if state["event"] != "message":
         return {}
+    if state.get("action") == "review_error":
+        last_grade = state.get("last_grade")
+        if not last_grade or last_grade["correct"]:
+            raise NoErrorToReview
+        # The review is about a task already tried, so an open new task does not
+        # turn it into a hint: the review shows nothing of the new task.
+        return {"mode": "review_error"}
     # "Attempt first, hint second": with an open task the Teacher only gives hints,
     # whatever the student asks for.
     mode: TeacherMode = state.get("action") or "explain"
@@ -74,22 +85,41 @@ def first_node(state: SessionState) -> str:
     return FIRST_NODE[state["event"]]
 
 
-def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
-    db = runtime.context.db
-    topic_id = state.get("current_topic_id")
+def teacher_input(state: SessionState, db: Session) -> TeacherInput:
+    mode = state["mode"]
+    last_grade = state.get("last_grade") or {}
+    # A review is about the task of the last attempt, not the open or current one.
+    if mode == "review_error":
+        topic_id = last_grade["topic_id"]
+        item_id = last_grade["item_id"]
+    else:
+        topic_id = state.get("current_topic_id")
+        item_id = state.get("pending_item_id") if mode == "hint" else None
     topic = db.get(Topic, topic_id) if topic_id is not None else None
-    item_id = state.get("pending_item_id")
     item = db.get(Item, item_id) if item_id is not None else None
 
     data = TeacherInput(
-        mode=state["mode"],
+        mode=mode,
         question=state["user_message"],
         course_id=state["course_id"],
         topic_title=topic.title if topic else None,
         language=state["language"],
         history=state.get("history", []),
-        task_prompt=item.prompt if item and state["mode"] == "hint" else None,
+        # Only the text of the task: item.answer_key stays here.
+        task_prompt=item.prompt if item else None,
     )
+    if mode == "review_error":
+        # .get: sessions saved before T31 have last_grade without these fields.
+        data.student_query = last_grade.get("answer")
+        data.misconception_tags = last_grade.get("tags", [])
+        data.sql_error = last_grade.get("error")
+    return data
+
+
+def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
+    db = runtime.context.db
+    data = teacher_input(state, db)
+    topic_id = state.get("current_topic_id")
     output = teach(db, data)
 
     db.add(
@@ -113,8 +143,8 @@ def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
     )
     # A hint is not an explanation, so the Mentor still suggests to learn the topic.
     explained = list(state.get("explained_topic_ids") or [])
-    if topic and state["mode"] == "explain" and topic.id not in explained:
-        explained.append(topic.id)
+    if topic_id is not None and data.mode == "explain" and topic_id not in explained:
+        explained.append(topic_id)
     return {
         "teacher_output": {
             "agent": "teacher",
@@ -172,6 +202,7 @@ def examiner_grade(state: SessionState, runtime: Runtime[TurnContext]) -> Sessio
             "correct": result.correct,
             "feedback_code": result.feedback_code,
             "error": result.error,
+            "misconception_tags": result.misconception_tags,
         },
         started,
     )
@@ -190,6 +221,9 @@ def examiner_grade(state: SessionState, runtime: Runtime[TurnContext]) -> Sessio
             "topic_id": item.topic_id,
             "correct": result.correct,
             "feedback_code": result.feedback_code,
+            "tags": result.misconception_tags,
+            "answer": answer,
+            "error": result.error,
         },
     }
 
