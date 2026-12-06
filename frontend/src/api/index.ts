@@ -4,11 +4,16 @@ import { isMocked } from './config'
 import { tokens } from './tokens'
 import type {
   AccessToken,
+  AdminItem,
   AttemptResult,
   CheckoutResponse,
   Course,
+  CourseCreate,
+  GenerateItemsRequest,
+  GenerateItemsResult,
   Item,
   LoginRequest,
+  Material,
   Message,
   PlanInfo,
   RegisterRequest,
@@ -16,6 +21,7 @@ import type {
   StudySession,
   Subscription,
   Topic,
+  TopicCreate,
   TokenPair,
   User,
   UserUpdate,
@@ -78,6 +84,43 @@ export const coursesApi = {
     isMocked('courses')
       ? loadMocks().then((m) => m.mockCourses.topics(courseId))
       : request(`/api/courses/${courseId}/topics`),
+
+  create: (data: CourseCreate): Promise<Course> =>
+    isMocked('courses')
+      ? loadMocks().then((m) => m.mockCourses.create(data))
+      : request('/api/courses', { method: 'POST', body: data }),
+
+  createTopic: (courseId: number, data: TopicCreate): Promise<Topic> =>
+    isMocked('courses')
+      ? loadMocks().then((m) => m.mockCourses.createTopic(courseId, data))
+      : request(`/api/courses/${courseId}/topics`, { method: 'POST', body: data }),
+
+  materials: (courseId: number): Promise<Material[]> =>
+    isMocked('courses')
+      ? loadMocks().then((m) => m.mockCourses.materials(courseId))
+      : request(`/api/courses/${courseId}/materials`),
+
+  uploadMaterial: (courseId: number, title: string, file: File): Promise<Material> => {
+    if (isMocked('courses')) {
+      return loadMocks().then((m) => m.mockCourses.uploadMaterial(courseId, title, file))
+    }
+    const form = new FormData()
+    form.append('title', title)
+    form.append('file', file)
+    return request(`/api/courses/${courseId}/materials`, { method: 'POST', body: form })
+  },
+}
+
+export const adminApi = {
+  items: (topicId: number): Promise<AdminItem[]> =>
+    isMocked('admin')
+      ? loadMocks().then((m) => m.mockAdmin.items(topicId))
+      : request(`/api/admin/topics/${topicId}/items`),
+
+  generateItems: (topicId: number, data: GenerateItemsRequest): Promise<GenerateItemsResult> =>
+    isMocked('admin')
+      ? loadMocks().then((m) => m.mockAdmin.generateItems(topicId, data))
+      : request(`/api/admin/topics/${topicId}/items/generate`, { method: 'POST', body: data }),
 }
 
 export const chatApi = {

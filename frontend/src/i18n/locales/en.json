@@ -7,7 +7,8 @@
     "chat": "Chat",
     "pricing": "Pricing",
     "language": "Language",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "admin": "Admin"
   },
   "common": {
     "loading": "Loading…",
@@ -36,6 +37,11 @@
     "llm_unavailable": "The assistant is temporarily unavailable. Please try again in a minute.",
     "validation_error": "Please check the form fields.",
     "not_found": "Not found.",
+    "unsupported_file_type": "This format is not supported. Upload a PDF, .md or .txt file.",
+    "unreadable_file": "Could not read the file: the PDF is damaged or the text is not UTF-8.",
+    "empty_material": "The file has no text.",
+    "course_not_found": "Course not found.",
+    "topic_not_found": "Topic not found.",
     "unknown": "Something went wrong. Please try again."
   },
   "feedback": {
@@ -161,6 +167,67 @@
     "paymentError": "The payment didn't go through. Try again or use another card.",
     "paddleUnavailable": "Couldn't load the payment page. Check your connection and turn off the ad blocker.",
     "note": "Payments are processed by Paddle. Card details never reach our server."
+  },
+  "admin": {
+    "title": "Administration",
+    "text": "Courses, topics, materials and items. Students see the changes right away.",
+    "courses": "Courses",
+    "noCourses": "No courses yet. Create the first one.",
+    "open": "Open",
+    "allCourses": "All courses",
+    "course": "Course",
+    "newCourse": "New course",
+    "courseTitle": "Course title",
+    "courseLanguage": "Course language",
+    "createCourse": "Create course",
+    "topics": "Topics",
+    "topicsText": "Topics are ordered by position. Open a topic to see its items.",
+    "noTopics": "No topics yet.",
+    "itemsLink": "Items",
+    "newTopic": "New topic",
+    "topicTitle": "Topic title",
+    "position": "Position",
+    "positionInvalid": "A whole number from 1.",
+    "addTopic": "Add topic",
+    "materials": "Materials",
+    "materialsText": "The Teacher answers from these materials and cites them.",
+    "noMaterials": "No materials yet.",
+    "chunks": "Fragments: {{count}}",
+    "backToCourse": "Back to course",
+    "upload": {
+      "title": "Upload material",
+      "file": "File",
+      "choose": "Choose file",
+      "noFileChosen": "No file chosen",
+      "formats": "PDF, Markdown (.md) or TXT.",
+      "name": "Material title",
+      "button": "Upload",
+      "uploading": "Uploading…",
+      "wait": "The text is split into fragments and indexed for search. This can take up to a minute.",
+      "noFile": "Choose a file.",
+      "success": "Material “{{title}}” uploaded, fragments: {{count}}."
+    },
+    "items": {
+      "title": "Topic items",
+      "text": "Only administrators see the answer keys.",
+      "empty": "This topic has no items yet.",
+      "answerKey": "Answer key",
+      "ordered": "Row order matters",
+      "source": {
+        "bank": "Item bank",
+        "generated": "AI-generated"
+      }
+    },
+    "generate": {
+      "title": "Generate items",
+      "text": "The Examiner suggests items for the topic, and the sandbox runs each answer key. Items whose answer key fails are dropped.",
+      "count": "How many",
+      "difficulty": "Difficulty",
+      "button": "Generate",
+      "running": "Generating…",
+      "result": "Items added: {{created}}. Dropped by the sandbox: {{rejected}}.",
+      "unavailable": "Item generation is not enabled on the server yet."
+    }
   },
   "landing": {
     "nav": {

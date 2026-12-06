@@ -22,6 +22,14 @@ export function RequireAuth() {
   return <Outlet />
 }
 
+// Admin pages; goes inside RequireAuth, so the user is already loaded. The backend checks the
+// role too (403 admin_required), this only keeps students away from pages they can't use.
+export function RequireAdmin() {
+  const { user } = useAuth()
+  if (user?.role !== 'admin') return <Navigate to="/chat" replace />
+  return <Outlet />
+}
+
 // Login and registration make no sense for a signed-in user.
 export function GuestOnly() {
   const { status } = useAuth()
