@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
+import { useTranslation } from 'react-i18next'
 import { BrowserRouter, Route, Routes } from 'react-router'
 
 import { AuthProvider } from './auth/AuthProvider'
-import { GuestOnly, RequireAuth } from './auth/routes'
+import { GuestOnly, RequireAdmin, RequireAuth } from './auth/routes'
 import { AuthLayout, Layout } from './components/Layout'
+import { Loading } from './components/ui'
 import { ChatPage } from './pages/ChatPage'
 import { ChatStartPage } from './pages/ChatStartPage'
 import { LoginPage } from './pages/LoginPage'
@@ -18,7 +20,13 @@ const LandingPage = lazy(() =>
   import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })),
 )
 
+// Students never load the admin pages.
+const AdminRoutes = lazy(() =>
+  import('./pages/admin/AdminRoutes').then((module) => ({ default: module.AdminRoutes })),
+)
+
 export default function App() {
+  const { t } = useTranslation()
   return (
     <BrowserRouter>
       <AuthProvider>
@@ -44,6 +52,16 @@ export default function App() {
               <Route path="/chat/:sessionId/task" element={<TaskPage />} />
               <Route path="/progress" element={<ProgressPage />} />
               <Route path="/pricing" element={<PricingPage />} />
+              <Route element={<RequireAdmin />}>
+                <Route
+                  path="/admin/*"
+                  element={
+                    <Suspense fallback={<Loading label={t('common.loading')} />}>
+                      <AdminRoutes />
+                    </Suspense>
+                  }
+                />
+              </Route>
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>

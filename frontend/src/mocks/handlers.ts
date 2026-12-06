@@ -1,12 +1,18 @@
 import { ApiError } from '../api/client'
 import type {
   AccessToken,
+  AdminItem,
   AttemptResult,
   CheckoutResponse,
   Course,
+  CourseCreate,
+  GenerateItemsRequest,
+  AgentTrace,
+  GenerateItemsResult,
   Item,
   Language,
   LoginRequest,
+  Material,
   MentorDecision,
   Message,
   PlanInfo,
@@ -16,13 +22,14 @@ import type {
   StudySession,
   Subscription,
   Topic,
+  TopicCreate,
+  TraceFilters,
   TokenPair,
   User,
   UserUpdate,
 } from '../api/types'
 import i18n from '../i18n'
 import {
-  COURSE,
   EXPLANATIONS,
   HINT,
   ITEMS,
@@ -32,10 +39,10 @@ import {
   NO_TOPIC,
   REVIEW,
   SCHEMA,
-  TOPICS,
 } from './course'
 import { decide, isMastered, pKnown, THRESHOLD, updateMastery } from './mentor'
 import { delay, type MockSession, type MockUser, nextId, save, state, today } from './store'
+import { TRACES } from './traces'
 
 // Fake backend: same answers and error codes as described in docs/api.md.
 
@@ -118,11 +125,146 @@ export const mockAuth = {
   },
 }
 
+function findCourse(courseId: number): Course {
+  const course = state.courses.find((c) => c.id === courseId)
+  if (!course) throw new ApiError(404, 'course_not_found')
+  return course
+}
+
+function findTopic(topicId: number): Topic {
+  const topic = Object.values(state.topics)
+    .flat()
+    .find((t) => t.id === topicId)
+  if (!topic) throw new ApiError(404, 'topic_not_found')
+  return topic
+}
+
+const MATERIAL_EXTENSIONS = ['.pdf', '.md', '.txt']
+
 export const mockCourses = {
-  list: (): Promise<Course[]> => delay([COURSE]),
+  list: (): Promise<Course[]> => delay([...state.courses]),
+
   topics(courseId: number): Promise<Topic[]> {
-    if (courseId !== COURSE.id) return Promise.reject(new ApiError(404, 'course_not_found'))
-    return delay(TOPICS)
+    try {
+      findCourse(courseId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const topics = [...(state.topics[courseId] ?? [])]
+    return delay(topics.sort((a, b) => a.position - b.position || a.id - b.id))
+  },
+
+  create(data: CourseCreate): Promise<Course> {
+    const course: Course = { id: nextId(), title: data.title.trim(), language: data.language }
+    state.courses.push(course)
+    save()
+    return delay({ ...course })
+  },
+
+  createTopic(courseId: number, data: TopicCreate): Promise<Topic> {
+    try {
+      findCourse(courseId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const topic: Topic = { id: nextId(), title: data.title.trim(), position: data.position }
+    ;(state.topics[courseId] ??= []).push(topic)
+    save()
+    return delay({ ...topic })
+  },
+
+  materials(courseId: number): Promise<Material[]> {
+    try {
+      findCourse(courseId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return delay([...(state.materials[courseId] ?? [])])
+  },
+
+  uploadMaterial(courseId: number, title: string, file: File): Promise<Material> {
+    try {
+      findCourse(courseId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const name = file.name.toLowerCase()
+    if (!MATERIAL_EXTENSIONS.some((ext) => name.endsWith(ext))) {
+      return Promise.reject(new ApiError(400, 'unsupported_file_type'))
+    }
+    if (file.size === 0) return Promise.reject(new ApiError(400, 'empty_material'))
+    // Roughly one fragment per kilobyte, like a real chunker on plain text.
+    const material: Material = {
+      id: nextId(),
+      title: title.trim(),
+      chunks_count: Math.max(1, Math.ceil(file.size / 1000)),
+    }
+    ;(state.materials[courseId] ??= []).push(material)
+    save()
+    return delay({ ...material }, 1500)
+  },
+}
+
+function bankItems(topicId: number): AdminItem[] {
+  return ITEMS.filter((item) => item.topicId === topicId).map((item) => ({
+    id: item.id,
+    topic_id: item.topicId,
+    type: 'sql_query',
+    prompt: item.prompt,
+    answer_key: item.answers[0],
+    difficulty: item.difficulty,
+    ordered: item.answers[0].includes('order by'),
+    source: 'bank',
+  }))
+}
+
+export const mockAdmin = {
+  items(topicId: number): Promise<AdminItem[]> {
+    try {
+      findTopic(topicId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const generated = state.generatedItems.filter((item) => item.topic_id === topicId)
+    const items = [...bankItems(topicId), ...generated]
+    return delay(items.sort((a, b) => a.difficulty - b.difficulty || a.id - b.id))
+  },
+
+  generateItems(topicId: number, data: GenerateItemsRequest): Promise<GenerateItemsResult> {
+    let topic: Topic
+    try {
+      topic = findTopic(topicId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    // The real Examiner drops items whose answer key fails in the sandbox; here one of several.
+    const rejected = data.count > 1 ? 1 : 0
+    const created: AdminItem[] = []
+    for (let i = 0; i < data.count - rejected; i += 1) {
+      const id = nextId()
+      created.push({
+        id,
+        topic_id: topicId,
+        type: 'sql_query',
+        prompt: `Тестовое задание №${id} по теме «${topic.title}»: выведите имена всех студентов.`,
+        answer_key: 'SELECT name FROM students',
+        difficulty: data.difficulty,
+        ordered: false,
+        source: 'generated',
+      })
+    }
+    state.generatedItems.push(...created)
+    save()
+    return delay({ created, rejected }, 2000)
+  },
+
+  traces({ session_id, agent, limit = 50, offset = 0 }: TraceFilters): Promise<AgentTrace[]> {
+    const traces = TRACES.filter(
+      (trace) =>
+        (session_id === undefined || trace.session_id === session_id) &&
+        (agent === undefined || trace.agent === agent),
+    )
+    return delay(traces.slice(offset, offset + limit))
   },
 }
 
@@ -328,8 +470,13 @@ const RECENT_ATTEMPTS = 20
 
 export const mockProgress = {
   get(courseId: number): Promise<Progress> {
-    if (courseId !== COURSE.id) return Promise.reject(new ApiError(404, 'course_not_found'))
-    const topics = TOPICS.map((topic) => {
+    try {
+      findCourse(courseId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const courseTopics = state.topics[courseId] ?? []
+    const topics = courseTopics.map((topic) => {
       const p = pKnown(topic.id)
       return {
         topic_id: topic.id,
@@ -340,7 +487,11 @@ export const mockProgress = {
         mastered: isMastered(p),
       }
     })
-    const recent = state.attempts.slice(-RECENT_ATTEMPTS).reverse()
+    const topicIds = new Set(courseTopics.map((topic) => topic.id))
+    const recent = state.attempts
+      .filter((attempt) => topicIds.has(attempt.topic_id))
+      .slice(-RECENT_ATTEMPTS)
+      .reverse()
     return delay({
       threshold: THRESHOLD,
       topics,

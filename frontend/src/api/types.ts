@@ -53,6 +53,22 @@ export interface Topic {
   position: number
 }
 
+export interface CourseCreate {
+  title: string
+  language: Language
+}
+
+export interface TopicCreate {
+  title: string
+  position: number
+}
+
+export interface Material {
+  id: number
+  title: string
+  chunks_count: number
+}
+
 export interface StudySession {
   id: number
   course_id: number
@@ -108,6 +124,52 @@ export interface MentorDecision {
   topic_title: string | null
   p_known: number | null
   threshold: number
+}
+
+export type ItemSource = 'bank' | 'generated'
+
+// Only admins get items with the answer key.
+export interface AdminItem {
+  id: number
+  topic_id: number
+  type: string
+  prompt: string
+  answer_key: string
+  difficulty: number
+  ordered: boolean
+  source: ItemSource
+}
+
+export interface GenerateItemsRequest {
+  count: number
+  difficulty: number
+}
+
+export interface GenerateItemsResult {
+  created: AdminItem[]
+  rejected: number
+}
+
+// One call of an agent in the trace log. input and output depend on the agent and mode.
+export interface AgentTrace {
+  id: number
+  session_id: number
+  user_email: string
+  agent: AgentName
+  model: string | null
+  tokens_in: number
+  tokens_out: number
+  latency_ms: number
+  created_at: string
+  input: Record<string, unknown>
+  output: Record<string, unknown>
+}
+
+export interface TraceFilters {
+  session_id?: number
+  agent?: AgentName
+  limit?: number
+  offset?: number
 }
 
 export type FeedbackCode = 'correct' | 'wrong_result' | 'sql_error'

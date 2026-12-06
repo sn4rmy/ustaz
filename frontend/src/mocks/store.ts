@@ -1,4 +1,15 @@
-import type { Language, Message, MisconceptionTag, Plan, Role } from '../api/types'
+import type {
+  AdminItem,
+  Course,
+  Language,
+  Material,
+  Message,
+  MisconceptionTag,
+  Plan,
+  Role,
+  Topic,
+} from '../api/types'
+import { COURSE, MATERIALS, TOPICS } from './course'
 
 // State of the fake backend. Kept in localStorage, so a page reload doesn't log you out.
 
@@ -33,6 +44,12 @@ export interface MockAttempt {
 export interface MockState {
   lastId: number
   users: MockUser[]
+  courses: Course[]
+  // Per course id.
+  topics: Record<number, Topic[]>
+  materials: Record<number, Material[]>
+  // Items made by the "Generate" button; the bank items come from course.ts.
+  generatedItems: AdminItem[]
   sessions: MockSession[]
   messages: Record<number, Message[]>
   // Index of the next item to give out, per topic.
@@ -48,10 +65,26 @@ export interface MockState {
 
 const KEY = 'ustaz_mock_state'
 
+// Registration makes only students, so the admin pages need a ready-made admin.
+const TEST_ADMIN: MockUser = {
+  id: 1,
+  email: 'admin@example.com',
+  password: 'admin12345',
+  name: 'Admin',
+  language: 'ru',
+  role: 'admin',
+}
+
 function initialState(): MockState {
   return {
     lastId: 100,
-    users: [],
+    users: [TEST_ADMIN],
+    courses: [COURSE],
+    topics: { [COURSE.id]: TOPICS },
+    materials: {
+      [COURSE.id]: Object.values(MATERIALS).map(({ id, title }) => ({ id, title, chunks_count: 8 })),
+    },
+    generatedItems: [],
     sessions: [],
     messages: {},
     itemCursor: {},
@@ -70,7 +103,14 @@ export function today(): string {
 function load(): MockState {
   try {
     const saved = localStorage.getItem(KEY)
-    if (saved) return { ...initialState(), ...(JSON.parse(saved) as Partial<MockState>) }
+    if (saved) {
+      const loaded = { ...initialState(), ...(JSON.parse(saved) as Partial<MockState>) }
+      // State saved before the admin pages existed has no admin user.
+      if (!loaded.users.some((user) => user.email === TEST_ADMIN.email)) {
+        loaded.users.push(TEST_ADMIN)
+      }
+      return loaded
+    }
   } catch {
     // Broken or unavailable storage: start from scratch.
   }
