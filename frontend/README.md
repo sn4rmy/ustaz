@@ -24,7 +24,7 @@ Other commands:
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_API_URL` | `http://localhost:8000` | Backend address |
-| `VITE_MOCK_API` | `none` | Which API parts use test data: `all`, `none` or a list of `auth`, `courses`, `chat`, `items`, `billing`, `admin` |
+| `VITE_MOCK_API` | `none` | Which API parts use test data: `all`, `none` or a list of `auth`, `courses`, `chat`, `items`, `progress`, `billing`, `admin` |
 
 By default every request goes to the backend. With `VITE_MOCK_API=all` the app works without a backend at all. Test data lives in `src/mocks/` and follows the formats of [docs/api.md](../docs/api.md). Its state is kept in the browser's localStorage (`ustaz_mock_state`); clear it to start over. Registration creates students only; for the admin pages (`/admin`) sign in as the test admin from `src/mocks/store.ts`.
 

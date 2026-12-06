@@ -18,6 +18,7 @@ import type {
   MentorDecision,
   Message,
   PlanInfo,
+  Progress,
   RegisterRequest,
   SendMessageRequest,
   StudySession,
@@ -183,6 +184,13 @@ export const itemsApi = {
           method: 'POST',
           body: { item_id: itemId, answer },
         }),
+}
+
+export const progressApi = {
+  get: (courseId: number): Promise<Progress> =>
+    isMocked('progress')
+      ? loadMocks().then((m) => m.mockProgress.get(courseId))
+      : request(`/api/progress?course_id=${courseId}`),
 }
 
 export const billingApi = {

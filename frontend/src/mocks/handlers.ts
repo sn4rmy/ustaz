@@ -16,6 +16,7 @@ import type {
   MentorDecision,
   Message,
   PlanInfo,
+  Progress,
   RegisterRequest,
   SendMessageRequest,
   StudySession,
@@ -39,7 +40,7 @@ import {
   REVIEW,
   SCHEMA,
 } from './course'
-import { decide, isMastered, updateMastery } from './mentor'
+import { decide, isMastered, pKnown, THRESHOLD, updateMastery } from './mentor'
 import { delay, type MockSession, type MockUser, nextId, save, state, today } from './store'
 import { TRACES } from './traces'
 
@@ -442,11 +443,19 @@ export const mockItems = {
     const { before, after } = updateMastery(item.topicId, graded.correct)
     session.current_topic_id = item.topicId
     session.last_attempt = { item_id: item.id, correct: graded.correct, tags }
+    const attemptId = nextId()
+    state.attempts.push({
+      id: attemptId,
+      item_id: item.id,
+      topic_id: item.topicId,
+      correct: graded.correct,
+      created_at: new Date().toISOString(),
+    })
     save()
     return delay(
       {
         ...graded,
-        attempt_id: nextId(),
+        attempt_id: attemptId,
         score: graded.correct ? 1 : 0,
         misconception_tags: tags,
         mastery: { topic_id: item.topicId, p_before: before, p_after: after, mastered: isMastered(after) },
@@ -454,6 +463,47 @@ export const mockItems = {
       },
       500,
     )
+  },
+}
+
+const RECENT_ATTEMPTS = 20
+
+export const mockProgress = {
+  get(courseId: number): Promise<Progress> {
+    try {
+      findCourse(courseId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const courseTopics = state.topics[courseId] ?? []
+    const topics = courseTopics.map((topic) => {
+      const p = pKnown(topic.id)
+      return {
+        topic_id: topic.id,
+        title: topic.title,
+        position: topic.position,
+        p_known: p,
+        attempts_count: state.mastery[topic.id]?.attempts ?? 0,
+        mastered: isMastered(p),
+      }
+    })
+    const topicIds = new Set(courseTopics.map((topic) => topic.id))
+    const recent = state.attempts
+      .filter((attempt) => topicIds.has(attempt.topic_id))
+      .slice(-RECENT_ATTEMPTS)
+      .reverse()
+    return delay({
+      threshold: THRESHOLD,
+      topics,
+      recent_attempts: recent.map((attempt) => ({
+        attempt_id: attempt.id,
+        item_id: attempt.item_id,
+        topic_id: attempt.topic_id,
+        prompt: ITEMS.find((item) => item.id === attempt.item_id)?.prompt ?? '',
+        correct: attempt.correct,
+        created_at: attempt.created_at,
+      })),
+    })
   },
 }
 

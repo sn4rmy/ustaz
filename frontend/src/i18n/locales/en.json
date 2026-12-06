@@ -5,6 +5,7 @@
   },
   "nav": {
     "chat": "Chat",
+    "progress": "Progress",
     "pricing": "Pricing",
     "language": "Language",
     "logout": "Sign out",
@@ -168,6 +169,20 @@
     "extra_rows": "Extra rows: the result has rows that should not be there.",
     "wrong_values": "Same number of rows, but different values.",
     "wrong_order": "The data is right, but the rows are not in the order the task asks for."
+  },
+  "progress": {
+    "title": "Progress",
+    "summary": "Topics mastered: {{mastered}} of {{total}}.",
+    "thresholdNote": "A topic counts as mastered when the probability of knowing it reaches {{threshold}}%.",
+    "map": "Mastery map",
+    "history": "Recent attempts",
+    "attempts": "Attempts: {{n}}",
+    "continue": "Continue with this topic",
+    "noAttempts": "No attempts yet. Solve a task and it will show up here.",
+    "noSession": "Your progress will appear once you start studying in the chat.",
+    "startLearning": "Start learning",
+    "correct": "Correct",
+    "wrong": "Wrong"
   },
   "pricing": {
     "title": "Pricing",

@@ -203,6 +203,30 @@ export interface AttemptResult {
   next: MentorDecision
 }
 
+export interface TopicProgress {
+  topic_id: number
+  title: string
+  position: number
+  p_known: number
+  attempts_count: number
+  mastered: boolean
+}
+
+export interface RecentAttempt {
+  attempt_id: number
+  item_id: number
+  topic_id: number
+  prompt: string
+  correct: boolean
+  created_at: string
+}
+
+export interface Progress {
+  threshold: number
+  topics: TopicProgress[]
+  recent_attempts: RecentAttempt[]
+}
+
 export interface Price {
   amount: string
   currency: string

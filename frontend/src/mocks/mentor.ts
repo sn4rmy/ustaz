@@ -6,9 +6,9 @@ import { type MockSession, state } from './store'
 
 // Typical starting parameters; the backend takes trained ones from the topics table.
 const BKT = { pL0: 0.1, pT: 0.15, pS: 0.1, pG: 0.2 }
-const THRESHOLD = 0.95
+export const THRESHOLD = 0.95
 
-function pKnown(topicId: number): number {
+export function pKnown(topicId: number): number {
   return state.mastery[topicId]?.p ?? BKT.pL0
 }
 

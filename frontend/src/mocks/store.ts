@@ -33,6 +33,14 @@ export interface MockSession {
   last_attempt?: { item_id: number; correct: boolean; tags: MisconceptionTag[] }
 }
 
+export interface MockAttempt {
+  id: number
+  item_id: number
+  topic_id: number
+  correct: boolean
+  created_at: string
+}
+
 export interface MockState {
   lastId: number
   users: MockUser[]
@@ -48,6 +56,8 @@ export interface MockState {
   itemCursor: Record<number, number>
   // The student model per topic: probability the topic is known and graded attempts.
   mastery: Record<number, { p: number; attempts: number }>
+  // Graded attempts, oldest first.
+  attempts: MockAttempt[]
   plan: Plan
   periodEnd: string | null
   usage: { date: string; count: number }
@@ -79,6 +89,7 @@ function initialState(): MockState {
     messages: {},
     itemCursor: {},
     mastery: {},
+    attempts: [],
     plan: 'free',
     periodEnd: null,
     usage: { date: today(), count: 0 },
