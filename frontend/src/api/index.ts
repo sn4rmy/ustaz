@@ -9,6 +9,7 @@ import type {
   Course,
   Item,
   LoginRequest,
+  MentorDecision,
   Message,
   PlanInfo,
   RegisterRequest,
@@ -100,6 +101,12 @@ export const chatApi = {
     isMocked('chat')
       ? loadMocks().then((m) => m.mockChat.send(sessionId, data))
       : request(`/api/sessions/${sessionId}/messages`, { method: 'POST', body: data }),
+
+  // The Mentor's decision; no LLM call, so it doesn't count towards the daily limit.
+  next: (sessionId: number): Promise<MentorDecision> =>
+    isMocked('chat')
+      ? loadMocks().then((m) => m.mockChat.next(sessionId))
+      : request(`/api/sessions/${sessionId}/next`, { method: 'POST' }),
 }
 
 export const itemsApi = {

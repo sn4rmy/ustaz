@@ -13,6 +13,7 @@ const KNOWN_CODES = new Set([
   'daily_limit_reached',
   'llm_unavailable',
   'validation_error',
+  'no_error_to_review',
 ])
 
 export function errorText(t: TFunction, error: unknown): string {

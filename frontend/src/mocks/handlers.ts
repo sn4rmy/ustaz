@@ -7,6 +7,7 @@ import type {
   Item,
   Language,
   LoginRequest,
+  MentorDecision,
   Message,
   PlanInfo,
   RegisterRequest,
@@ -19,8 +20,21 @@ import type {
   UserUpdate,
 } from '../api/types'
 import i18n from '../i18n'
-import { COURSE, EXPLANATIONS, HINT, ITEMS, MATERIALS, NO_TOPIC, SCHEMA, TOPICS } from './course'
-import { delay, type MockUser, nextId, save, state, today } from './store'
+import {
+  COURSE,
+  EXPLANATIONS,
+  HINT,
+  ITEMS,
+  MATERIALS,
+  type MockItem,
+  type MockTag,
+  NO_TOPIC,
+  REVIEW,
+  SCHEMA,
+  TOPICS,
+} from './course'
+import { decide, isMastered, updateMastery } from './mentor'
+import { delay, type MockSession, type MockUser, nextId, save, state, today } from './store'
 
 // Fake backend: same answers and error codes as described in docs/api.md.
 
@@ -125,18 +139,31 @@ function countMessage(): void {
   state.usage.count += 1
 }
 
-function teacherReply(data: SendMessageRequest): Pick<Message, 'content' | 'citations'> {
+function citationsFor(topicId: number): Message['citations'] {
+  const material = MATERIALS[topicId]
+  if (!material) return []
+  return [{ material_id: material.id, material_title: material.title, chunk_id: material.chunkId }]
+}
+
+function teacherReply(
+  data: SendMessageRequest,
+  session: MockSession,
+): Pick<Message, 'content' | 'citations'> {
   const lang = currentLanguage()
-  const topicId = data.topic_id
+  const lastAttempt = session.last_attempt
+  if (data.action === 'review_error' && lastAttempt) {
+    const tag = lastAttempt.tags[0]
+    const texts = tag in REVIEW ? REVIEW[tag as MockTag] : REVIEW.wrong_values
+    const topicId = ITEMS.find((item) => item.id === lastAttempt.item_id)?.topicId
+    return { content: texts[lang], citations: topicId === undefined ? [] : citationsFor(topicId) }
+  }
+  // Like the backend, the topic of an earlier message stays for the next ones.
+  const topicId = data.topic_id ?? session.current_topic_id
   if (topicId === undefined || !EXPLANATIONS[topicId]) {
     return { content: NO_TOPIC[lang], citations: [] }
   }
-  const material = MATERIALS[topicId]
-  const citations = [
-    { material_id: material.id, material_title: material.title, chunk_id: material.chunkId },
-  ]
   const content = data.action === 'hint' ? HINT[lang] : EXPLANATIONS[topicId][lang]
-  return { content, citations }
+  return { content, citations: citationsFor(topicId) }
 }
 
 export const mockChat = {
@@ -174,12 +201,24 @@ export const mockChat = {
   },
 
   send(sessionId: number, data: SendMessageRequest): Promise<Message> {
+    let session: MockSession
     try {
-      findSession(sessionId)
+      session = findSession(sessionId)
+      const lastAttempt = session.last_attempt
+      // Checked before the limit: a refused review isn't counted.
+      if (data.action === 'review_error' && (!lastAttempt || lastAttempt.correct)) {
+        throw new ApiError(409, 'no_error_to_review')
+      }
       countMessage()
     } catch (error) {
       save()
       return Promise.reject(error)
+    }
+    if (data.topic_id !== undefined) session.current_topic_id = data.topic_id
+    const topicId = session.current_topic_id
+    const explained = session.explained_topic_ids ?? []
+    if ((data.action ?? 'explain') === 'explain' && topicId !== undefined && !explained.includes(topicId)) {
+      session.explained_topic_ids = [...explained, topicId]
     }
     const now = new Date().toISOString()
     const history = (state.messages[sessionId] ??= [])
@@ -198,11 +237,19 @@ export const mockChat = {
       agent: 'teacher',
       ai_generated: true,
       created_at: now,
-      ...teacherReply(data),
+      ...teacherReply(data, session),
     }
     history.push(answer)
     save()
     return delay({ ...answer }, 900)
+  },
+
+  next(sessionId: number): Promise<MentorDecision> {
+    try {
+      return delay(decide(findSession(sessionId)), 200)
+    } catch (error) {
+      return Promise.reject(error)
+    }
   },
 }
 
@@ -221,13 +268,15 @@ function normalize(sql: string): string {
 
 export const mockItems = {
   next(sessionId: number, topicId: number): Promise<Item> {
+    let session: MockSession
     try {
-      findSession(sessionId)
+      session = findSession(sessionId)
     } catch (error) {
       return Promise.reject(error)
     }
     const items = ITEMS.filter((item) => item.topicId === topicId)
     if (items.length === 0) return Promise.reject(new ApiError(404, 'no_items'))
+    session.current_topic_id = topicId
     const cursor = state.itemCursor[topicId] ?? 0
     state.itemCursor[topicId] = cursor + 1
     save()
@@ -243,24 +292,63 @@ export const mockItems = {
   },
 
   attempt(sessionId: number, itemId: number, answer: string): Promise<AttemptResult> {
+    const session = state.sessions.find((s) => s.id === sessionId)
     const item = ITEMS.find((i) => i.id === itemId)
-    if (!state.sessions.some((s) => s.id === sessionId) || !item) {
-      return Promise.reject(new ApiError(404, 'item_not_found'))
-    }
-    const base = { attempt_id: nextId(), columns: [], rows: [] }
-    const sql = answer.trim()
-    if (WRITE_STATEMENT.test(sql)) {
-      return delay({ ...base, correct: false, score: 0, feedback_code: 'sql_error', error: 'attempt to write a readonly database' }, 500)
-    }
-    if (!/^(select|with)\b/i.test(sql)) {
-      return delay({ ...base, correct: false, score: 0, feedback_code: 'sql_error', error: `near "${sql.split(/\s+/)[0] ?? ''}": syntax error` }, 500)
-    }
-    if (item.answers.map(normalize).includes(normalize(sql))) {
-      return delay({ ...base, correct: true, score: 1, feedback_code: 'correct', columns: item.columns, rows: item.rows, error: null }, 500)
-    }
-    // The fake backend can't run SQL, so a wrong answer comes back without rows.
-    return delay({ ...base, correct: false, score: 0, feedback_code: 'wrong_result', error: null }, 500)
+    if (!session) return Promise.reject(new ApiError(404, 'session_not_found'))
+    if (!item) return Promise.reject(new ApiError(404, 'item_not_found'))
+    const { tags, ...graded } = grade(item, answer.trim())
+    const { before, after } = updateMastery(item.topicId, graded.correct)
+    session.current_topic_id = item.topicId
+    session.last_attempt = { item_id: item.id, correct: graded.correct, tags }
+    save()
+    return delay(
+      {
+        ...graded,
+        attempt_id: nextId(),
+        score: graded.correct ? 1 : 0,
+        misconception_tags: tags,
+        mastery: { topic_id: item.topicId, p_before: before, p_after: after, mastered: isMastered(after) },
+        next: decide(session),
+      },
+      500,
+    )
   },
+}
+
+type Graded = Pick<AttemptResult, 'correct' | 'feedback_code' | 'columns' | 'rows' | 'error'> & {
+  tags: MockTag[]
+}
+
+function selectList(sql: string): string {
+  return normalize(sql).match(/^select (.*?) from /)?.[1] ?? ''
+}
+
+function grade(item: MockItem, sql: string): Graded {
+  const sqlError = (error: string): Graded => ({
+    correct: false,
+    feedback_code: 'sql_error',
+    columns: [],
+    rows: [],
+    error,
+    tags: ['sql_error'],
+  })
+  if (WRITE_STATEMENT.test(sql)) return sqlError('only SELECT and WITH queries are allowed')
+  if (!/^(select|with)\b/i.test(sql)) return sqlError(`near "${sql.split(/\s+/)[0] ?? ''}": syntax error`)
+  if (item.answers.map(normalize).includes(normalize(sql))) {
+    const { columns, rows } = item
+    return { correct: true, feedback_code: 'correct', columns, rows, error: null, tags: [] }
+  }
+  // The fake backend can't run SQL: a wrong answer comes back without rows, and the tag
+  // is a guess from the column list.
+  const sameColumns = item.answers.some((accepted) => selectList(accepted) === selectList(sql))
+  return {
+    correct: false,
+    feedback_code: 'wrong_result',
+    columns: [],
+    rows: [],
+    error: null,
+    tags: [sameColumns ? 'wrong_values' : 'wrong_columns'],
+  }
 }
 
 function subscription(): Subscription {

@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { itemsApi } from '../api'
 import { ApiError } from '../api/client'
-import type { AttemptResult, Item } from '../api/types'
+import type { AttemptResult, Item, MentorDecision } from '../api/types'
 import { AttemptResultView } from '../chat/AttemptResultView'
 import { chatStorage } from '../chat/storage'
 import { SchemaView } from '../chat/TaskParts'
@@ -58,11 +58,11 @@ function TaskSession({ sessionId }: { sessionId: number }) {
     }
   }
 
-  async function nextTask() {
+  async function nextTask(topicId = current.topic_id) {
     setLoadingNext(true)
     setError(null)
     try {
-      const next = await itemsApi.next(sessionId, current.topic_id)
+      const next = await itemsApi.next(sessionId, topicId)
       chatStorage.saveTask(sessionId, next)
       setItem(next)
       setAnswer('')
@@ -74,9 +74,29 @@ function TaskSession({ sessionId }: { sessionId: number }) {
     }
   }
 
-  function askHint() {
-    const state: ChatLocationState = { hintTopicId: current.topic_id }
+  function goToChat(send?: ChatLocationState['send']) {
+    const state: ChatLocationState = { send }
     navigate(`/chat/${sessionId}`, { state })
+  }
+
+  function askHint() {
+    goToChat({ content: t('chat.hintPrompt'), action: 'hint', topicId: current.topic_id })
+  }
+
+  function reviewError() {
+    goToChat({ content: t('chat.reviewPrompt'), action: 'review_error', topicId: current.topic_id })
+  }
+
+  // After a correct answer: the Mentor's next step from the attempt result.
+  function followMentor(next: MentorDecision) {
+    if (next.action === 'practice' && next.topic_id !== null) {
+      void nextTask(next.topic_id)
+    } else if (next.action === 'next_topic' && next.topic_id !== null && next.topic_title !== null) {
+      const content = t('chat.explainPrompt', { topic: next.topic_title })
+      goToChat({ content, action: 'explain', topicId: next.topic_id })
+    } else {
+      goToChat()
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -143,7 +163,9 @@ function TaskSession({ sessionId }: { sessionId: number }) {
             <AttemptResultView
               result={result}
               loadingNext={loadingNext}
-              onNext={() => void nextTask()}
+              onOtherTask={() => void nextTask()}
+              onNextStep={() => followMentor(result.next)}
+              onReview={reviewError}
               onHint={askHint}
             />
           )}

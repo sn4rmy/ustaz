@@ -56,6 +56,27 @@ export const HINT: Texts = {
   en: 'Hint: first decide which table the data comes from. Then think whether you need to filter rows (WHERE), group them (GROUP BY) or join tables (JOIN). Which column links the tables?',
 }
 
+// Error review by the Teacher; the fake Examiner only produces these three tags.
+export type MockTag = 'sql_error' | 'wrong_columns' | 'wrong_values'
+
+export const REVIEW: Record<MockTag, Texts> = {
+  sql_error: {
+    ru: 'Запрос не выполнился, значит, ошибка в самом тексте SQL. Прочитай сообщение SQLite: обычно оно называет место ошибки — неизвестную таблицу или столбец, лишнюю запятую, пропущенное ключевое слово. Сверь названия таблиц со схемой задания и попробуй ещё раз.',
+    kk: 'Сұраныс орындалмады, демек қате SQL мәтінінің өзінде. SQLite хабарламасын оқы: әдетте ол қатенің орнын көрсетеді — белгісіз кесте не баған, артық үтір, түсіп қалған кілт сөз. Кесте атауларын тапсырма сұлбасымен салыстырып, қайта көр.',
+    en: 'The query did not run, so the mistake is in the SQL text itself. Read the SQLite message: it usually points to the spot — an unknown table or column, an extra comma, a missing keyword. Check the table names against the task schema and try again.',
+  },
+  wrong_columns: {
+    ru: 'Запрос выполнился, но столбцы не те. Перечитай условие: какие именно столбцы и в каком порядке нужно вывести? Сравни это со списком после SELECT.',
+    kk: 'Сұраныс орындалды, бірақ бағандар басқа. Шартты қайта оқы: дәл қандай бағандарды және қай ретпен шығару керек? Оны SELECT-тен кейінгі тізіммен салыстыр.',
+    en: 'The query ran, but the columns are not the ones asked for. Reread the task: which columns, and in what order, should the result have? Compare that with the list after SELECT.',
+  },
+  wrong_values: {
+    ru: 'Столбцы верные, но значения в строках отличаются от ожидаемых. Проверь условие отбора: правильно ли записаны значения в WHERE и те ли таблицы соединяются?',
+    kk: 'Бағандар дұрыс, бірақ жолдардағы мәндер күтілгеннен өзгеше. Іріктеу шартын тексер: WHERE ішіндегі мәндер дұрыс жазылған ба, қажетті кестелер біріктірілген бе?',
+    en: 'The columns are right, but the values in the rows differ from the expected ones. Check the filter: are the values in WHERE written correctly, and are the right tables joined?',
+  },
+}
+
 export const NO_TOPIC: Texts = {
   ru: 'Выбери тему вверху — тогда я объясню её по конспектам курса и сошлюсь на источник.',
   kk: 'Жоғарыдан тақырыпты таңда — сонда мен оны курс конспектілері бойынша түсіндіріп, дереккөзін көрсетемін.',

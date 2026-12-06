@@ -67,7 +67,7 @@ export interface Citation {
 
 export type MessageRole = 'user' | 'assistant'
 export type AgentName = 'teacher' | 'examiner' | 'mentor'
-export type MessageAction = 'explain' | 'hint'
+export type MessageAction = 'explain' | 'hint' | 'review_error'
 
 export interface Message {
   id: number
@@ -99,8 +99,34 @@ export interface Item {
   difficulty: number
 }
 
+export type MentorAction = 'learn' | 'practice' | 'next_topic' | 'course_done'
+
+// For course_done the topic fields are null.
+export interface MentorDecision {
+  action: MentorAction
+  topic_id: number | null
+  topic_title: string | null
+  p_known: number | null
+  threshold: number
+}
+
 export type FeedbackCode = 'correct' | 'wrong_result' | 'sql_error'
 export type Cell = string | number | boolean | null
+
+export type MisconceptionTag =
+  | 'sql_error'
+  | 'wrong_columns'
+  | 'missing_rows'
+  | 'extra_rows'
+  | 'wrong_values'
+  | 'wrong_order'
+
+export interface MasteryChange {
+  topic_id: number
+  p_before: number
+  p_after: number
+  mastered: boolean
+}
 
 export interface AttemptResult {
   attempt_id: number
@@ -110,6 +136,9 @@ export interface AttemptResult {
   columns: string[]
   rows: Cell[][]
   error: string | null
+  misconception_tags: MisconceptionTag[]
+  mastery: MasteryChange
+  next: MentorDecision
 }
 
 export interface Price {
