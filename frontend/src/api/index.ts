@@ -10,6 +10,7 @@ import type {
   Course,
   CourseCreate,
   GenerateItemsRequest,
+  AgentTrace,
   GenerateItemsResult,
   Item,
   LoginRequest,
@@ -22,6 +23,7 @@ import type {
   Subscription,
   Topic,
   TopicCreate,
+  TraceFilters,
   TokenPair,
   User,
   UserUpdate,
@@ -121,6 +123,19 @@ export const adminApi = {
     isMocked('admin')
       ? loadMocks().then((m) => m.mockAdmin.generateItems(topicId, data))
       : request(`/api/admin/topics/${topicId}/items/generate`, { method: 'POST', body: data }),
+
+  traces: (filters: TraceFilters): Promise<AgentTrace[]> =>
+    isMocked('admin')
+      ? loadMocks().then((m) => m.mockAdmin.traces(filters))
+      : request(`/api/admin/traces?${traceQuery(filters)}`),
+}
+
+function traceQuery(filters: TraceFilters): string {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(key, String(value))
+  }
+  return query.toString()
 }
 
 export const chatApi = {
