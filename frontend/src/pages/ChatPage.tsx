@@ -1,10 +1,17 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { chatApi, coursesApi, itemsApi } from '../api'
 import { ApiError } from '../api/client'
-import type { Message, MessageAction, SendMessageRequest, Topic } from '../api/types'
+import type {
+  MentorDecision,
+  Message,
+  MessageAction,
+  SendMessageRequest,
+  Topic,
+} from '../api/types'
+import { MentorCard } from '../chat/MentorCard'
 import { MessageBubble } from '../chat/MessageBubble'
 import { chatStorage } from '../chat/storage'
 import { TypingDots } from '../chat/TypingDots'
@@ -13,8 +20,9 @@ import { errorText } from '../i18n/errors'
 import { prefersReducedMotion } from '../motion/tokens'
 
 export interface ChatLocationState {
-  // Set by the task page: ask the Teacher for a hint on this topic right away.
-  hintTopicId?: number
+  // Set by the task page: a message to send as soon as the chat opens, e.g. a hint
+  // request or an error review.
+  send?: { content: string; action: MessageAction; topicId: number }
 }
 
 let pendingId = -1
@@ -41,8 +49,14 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const [limitReached, setLimitReached] = useState(false)
   // Messages after this index arrived during the visit and fade in; history does not.
   const [historyCount, setHistoryCount] = useState(0)
+  const [decision, setDecision] = useState<MentorDecision | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const hintHandled = useRef(false)
+  const requestHandled = useRef(false)
+
+  // The card is a suggestion: if the decision can't be loaded, the chat just goes without it.
+  const refreshMentor = useCallback(() => {
+    chatApi.next(sessionId).then(setDecision, () => setDecision(null))
+  }, [sessionId])
 
   useEffect(() => {
     let cancelled = false
@@ -61,6 +75,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
         setMessages(history)
         setHistoryCount(history.length)
         setTopics([...courseTopics].sort((a, b) => a.position - b.position))
+        refreshMentor()
       } catch (err) {
         if (!cancelled) {
           setMessages([])
@@ -110,6 +125,8 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     try {
       const answer = await chatApi.send(sessionId, data)
       setMessages((list) => [...(list ?? []), answer])
+      // An explanation can change the decision, e.g. from "learn" to "practice".
+      refreshMentor()
     } catch (err) {
       setMessages((list) => (list ?? []).filter((m) => m.id !== pending.id))
       if (err instanceof ApiError && err.detail === 'daily_limit_reached') setLimitReached(true)
@@ -120,29 +137,40 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     }
   }
 
-  // Coming back from a task with "ask for a hint".
+  // Coming back from a task with a hint request, an error review or the next topic.
   useEffect(() => {
-    const hintTopicId = (location.state as ChatLocationState | null)?.hintTopicId
-    if (hintTopicId === undefined || messages === null || hintHandled.current) return
-    hintHandled.current = true
+    const request = (location.state as ChatLocationState | null)?.send
+    if (request === undefined || messages === null || requestHandled.current) return
+    requestHandled.current = true
     navigate(location.pathname, { replace: true, state: null })
-    selectTopic(hintTopicId)
-    void send(t('chat.hintPrompt'), 'hint', hintTopicId)
+    selectTopic(request.topicId)
+    void send(request.content, request.action, request.topicId)
     // Runs once when the history has loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages])
 
-  async function openTask() {
-    if (topicId === undefined) return
+  async function openTask(topic = topicId) {
+    if (topic === undefined) return
     setLoadingTask(true)
     setError(null)
     try {
-      const item = await itemsApi.next(sessionId, topicId)
+      const item = await itemsApi.next(sessionId, topic)
       chatStorage.saveTask(sessionId, item)
       navigate(`/chat/${sessionId}/task`, { state: { item } })
     } catch (err) {
       setError(err instanceof ApiError && err.status === 404 ? t('task.noItems') : errorText(t, err))
       setLoadingTask(false)
+    }
+  }
+
+  function followMentor(next: MentorDecision) {
+    if (next.topic_id === null || next.topic_title === null) return
+    selectTopic(next.topic_id)
+    if (next.action === 'practice') {
+      void openTask(next.topic_id)
+    } else {
+      // learn and next_topic: start the topic with an explanation.
+      void send(t('chat.explainPrompt', { topic: next.topic_title }), 'explain', next.topic_id)
     }
   }
 
@@ -237,7 +265,15 @@ function ChatSession({ sessionId }: { sessionId: number }) {
           )}
           {error && <Alert>{error}</Alert>}
 
-          {topicId === undefined && <p className="text-xs text-muted">{t('chat.pickTopic')}</p>}
+          {decision && (
+            <MentorCard
+              decision={decision}
+              busy={sending || loadingTask}
+              onAction={() => followMentor(decision)}
+            />
+          )}
+
+          {topicId === undefined &&<p className="text-xs text-muted">{t('chat.pickTopic')}</p>}
           {/* One swipeable row on phones, so the message list keeps its height. */}
           <div className="-mx-3 flex gap-2 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0">
             <Button

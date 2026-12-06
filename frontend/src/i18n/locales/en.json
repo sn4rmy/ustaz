@@ -37,6 +37,7 @@
     "llm_unavailable": "The assistant is temporarily unavailable. Please try again in a minute.",
     "validation_error": "Please check the form fields.",
     "not_found": "Not found.",
+    "no_error_to_review": "Nothing to review: there are no attempts yet or the last one was correct.",
     "unsupported_file_type": "This format is not supported. Upload a PDF, .md or .txt file.",
     "unreadable_file": "Could not read the file: the PDF is damaged or the text is not UTF-8.",
     "empty_material": "The file has no text.",
@@ -117,7 +118,8 @@
       "examiner": "Examiner",
       "mentor": "Mentor",
       "assistant": "Assistant"
-    }
+    },
+    "reviewPrompt": "Review my mistake"
   },
   "task": {
     "difficulty": "Difficulty: {{level}}",
@@ -131,7 +133,41 @@
     "askHint": "Ask for a hint in the chat",
     "backToChat": "Back to chat",
     "noTask": "No open task. Get one in the chat with \"Give me a task\".",
-    "noItems": "This topic has no tasks yet."
+    "noItems": "This topic has no tasks yet.",
+    "reviewError": "Review the mistake",
+    "whatsWrong": "What is wrong",
+    "mastery": "Topic mastery: {{before}}% → {{after}}%",
+    "masteryLabel": "Topic mastery",
+    "mastered": "Topic mastered",
+    "goToTopic": "Go to “{{topic}}”"
+  },
+  "mentor": {
+    "goToTopic": "Go to topic",
+    "mastery": "Mastery of “{{topic}}”",
+    "learn": {
+      "title": "start with an explanation of “{{topic}}”",
+      "reason": "It has not been explained in this session yet. Mastery: {{p}}%."
+    },
+    "practice": {
+      "title": "practise “{{topic}}” with a task",
+      "reason": "Mastery {{p}}% is below the {{threshold}}% threshold."
+    },
+    "next_topic": {
+      "title": "next up: “{{topic}}”",
+      "reason": "The current topic is mastered. This is the first topic not mastered yet, mastery: {{p}}%."
+    },
+    "course_done": {
+      "title": "all course topics are mastered",
+      "reason": "Every topic is at {{threshold}}% or above."
+    }
+  },
+  "misconceptions": {
+    "sql_error": "The query did not run — see the error text.",
+    "wrong_columns": "Wrong columns: a different number or order.",
+    "missing_rows": "Missing rows: some of the expected rows are not in the result.",
+    "extra_rows": "Extra rows: the result has rows that should not be there.",
+    "wrong_values": "Same number of rows, but different values.",
+    "wrong_order": "The data is right, but the rows are not in the order the task asks for."
   },
   "pricing": {
     "title": "Pricing",

@@ -4,6 +4,7 @@ import type {
   Language,
   Material,
   Message,
+  MisconceptionTag,
   Plan,
   Role,
   Topic,
@@ -26,6 +27,10 @@ export interface MockSession {
   user_id: number
   course_id: number
   created_at: string
+  // Optional: sessions saved before the Mentor existed don't have them.
+  current_topic_id?: number
+  explained_topic_ids?: number[]
+  last_attempt?: { item_id: number; correct: boolean; tags: MisconceptionTag[] }
 }
 
 export interface MockState {
@@ -41,6 +46,8 @@ export interface MockState {
   messages: Record<number, Message[]>
   // Index of the next item to give out, per topic.
   itemCursor: Record<number, number>
+  // The student model per topic: probability the topic is known and graded attempts.
+  mastery: Record<number, { p: number; attempts: number }>
   plan: Plan
   periodEnd: string | null
   usage: { date: string; count: number }
@@ -71,6 +78,7 @@ function initialState(): MockState {
     sessions: [],
     messages: {},
     itemCursor: {},
+    mastery: {},
     plan: 'free',
     periodEnd: null,
     usage: { date: today(), count: 0 },

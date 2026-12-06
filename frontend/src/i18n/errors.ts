@@ -13,6 +13,7 @@ const KNOWN_CODES = new Set([
   'daily_limit_reached',
   'llm_unavailable',
   'validation_error',
+  'no_error_to_review',
   'unsupported_file_type',
   'unreadable_file',
   'empty_material',
