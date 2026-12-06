@@ -102,7 +102,7 @@
     "upgrade": "Перейти на Premium",
     "aiGenerated": "Сгенерировано ИИ",
     "sources": "Источники",
-    "sourceFragment": "Фрагмент №{{id}}",
+    "sourceFragments": "Фрагменты: {{ids}}",
     "explainPrompt": "Объясни тему «{{topic}}»",
     "hintPrompt": "Дай подсказку к заданию",
     "notUnderstoodPrompt": "Не понял тему «{{topic}}», объясни проще",
