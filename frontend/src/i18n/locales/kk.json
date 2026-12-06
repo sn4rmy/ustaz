@@ -96,7 +96,7 @@
     "upgrade": "Premium-ға өту",
     "aiGenerated": "ЖИ жасаған",
     "sources": "Дереккөздер",
-    "sourceFragment": "№{{id}} үзінді",
+    "sourceFragments": "Үзінділер: {{ids}}",
     "explainPrompt": "«{{topic}}» тақырыбын түсіндір",
     "hintPrompt": "Тапсырмаға кеңес бер",
     "notUnderstoodPrompt": "«{{topic}}» тақырыбын түсінбедім, қарапайымырақ түсіндір",

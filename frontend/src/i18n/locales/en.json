@@ -96,7 +96,7 @@
     "upgrade": "Upgrade to Premium",
     "aiGenerated": "AI-generated",
     "sources": "Sources",
-    "sourceFragment": "Fragment #{{id}}",
+    "sourceFragments": "Fragments: {{ids}}",
     "explainPrompt": "Explain the topic \"{{topic}}\"",
     "hintPrompt": "Give me a hint for the task",
     "notUnderstoodPrompt": "I didn't understand \"{{topic}}\", explain it more simply",
