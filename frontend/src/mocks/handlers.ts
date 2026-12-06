@@ -7,6 +7,7 @@ import type {
   Course,
   CourseCreate,
   GenerateItemsRequest,
+  AgentTrace,
   GenerateItemsResult,
   Item,
   Language,
@@ -20,6 +21,7 @@ import type {
   Subscription,
   Topic,
   TopicCreate,
+  TraceFilters,
   TokenPair,
   User,
   UserUpdate,
@@ -27,6 +29,7 @@ import type {
 import i18n from '../i18n'
 import { EXPLANATIONS, HINT, ITEMS, MATERIALS, NO_TOPIC, SCHEMA } from './course'
 import { delay, type MockUser, nextId, save, state, today } from './store'
+import { TRACES } from './traces'
 
 // Fake backend: same answers and error codes as described in docs/api.md.
 
@@ -240,6 +243,15 @@ export const mockAdmin = {
     state.generatedItems.push(...created)
     save()
     return delay({ created, rejected }, 2000)
+  },
+
+  traces({ session_id, agent, limit = 50, offset = 0 }: TraceFilters): Promise<AgentTrace[]> {
+    const traces = TRACES.filter(
+      (trace) =>
+        (session_id === undefined || trace.session_id === session_id) &&
+        (agent === undefined || trace.agent === agent),
+    )
+    return delay(traces.slice(offset, offset + limit))
   },
 }
 

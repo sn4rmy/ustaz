@@ -39,7 +39,12 @@ export function AdminCoursesPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <AdminHeader title={t('admin.title')} text={t('admin.text')} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <AdminHeader title={t('admin.title')} text={t('admin.text')} />
+        <ButtonLink variant="secondary" to="/admin/traces">
+          {t('admin.traces.title')}
+        </ButtonLink>
+      </div>
 
       {loadError && <RetryAlert message={loadError} onRetry={reload} />}
       {courses === null && !loadError && <Loading label={t('common.loading')} />}

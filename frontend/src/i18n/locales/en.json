@@ -227,6 +227,29 @@
       "running": "Generating…",
       "result": "Items added: {{created}}. Dropped by the sandbox: {{rejected}}.",
       "unavailable": "Item generation is not enabled on the server yet."
+    },
+    "traces": {
+      "title": "Agent log",
+      "text": "Every agent call: input, output, model, tokens and time. The steps of one student request go together.",
+      "session": "Session",
+      "allSessions": "All sessions",
+      "sessionInvalid": "A whole number from 1.",
+      "agent": "Agent",
+      "allAgents": "All agents",
+      "apply": "Apply",
+      "reset": "Reset",
+      "empty": "No records.",
+      "loadMore": "Show more",
+      "sessionNumber": "Session #{{id}}",
+      "onlySession": "Show only this session",
+      "steps": "Steps: {{n}}",
+      "noLlm": "no LLM",
+      "tokens": "Tokens: {{in}} → {{out}}",
+      "latency": "{{ms}} ms",
+      "input": "Input",
+      "output": "Output",
+      "answerKeyAbsent": "No answer key (answer_key) in the input.",
+      "answerKeyFound": "The input contains the answer key (answer_key)!"
     }
   },
   "landing": {

@@ -139,6 +139,28 @@ export interface GenerateItemsResult {
   rejected: number
 }
 
+// One call of an agent in the trace log. input and output depend on the agent and mode.
+export interface AgentTrace {
+  id: number
+  session_id: number
+  user_email: string
+  agent: AgentName
+  model: string | null
+  tokens_in: number
+  tokens_out: number
+  latency_ms: number
+  created_at: string
+  input: Record<string, unknown>
+  output: Record<string, unknown>
+}
+
+export interface TraceFilters {
+  session_id?: number
+  agent?: AgentName
+  limit?: number
+  offset?: number
+}
+
 export type FeedbackCode ='correct' | 'wrong_result' | 'sql_error'
 export type Cell = string | number | boolean | null
 
