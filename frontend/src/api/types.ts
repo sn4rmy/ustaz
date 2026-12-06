@@ -53,6 +53,22 @@ export interface Topic {
   position: number
 }
 
+export interface CourseCreate {
+  title: string
+  language: Language
+}
+
+export interface TopicCreate {
+  title: string
+  position: number
+}
+
+export interface Material {
+  id: number
+  title: string
+  chunks_count: number
+}
+
 export interface StudySession {
   id: number
   course_id: number
@@ -99,7 +115,31 @@ export interface Item {
   difficulty: number
 }
 
-export type FeedbackCode = 'correct' | 'wrong_result' | 'sql_error'
+export type ItemSource = 'bank' | 'generated'
+
+// Only admins get items with the answer key.
+export interface AdminItem {
+  id: number
+  topic_id: number
+  type: string
+  prompt: string
+  answer_key: string
+  difficulty: number
+  ordered: boolean
+  source: ItemSource
+}
+
+export interface GenerateItemsRequest {
+  count: number
+  difficulty: number
+}
+
+export interface GenerateItemsResult {
+  created: AdminItem[]
+  rejected: number
+}
+
+export type FeedbackCode ='correct' | 'wrong_result' | 'sql_error'
 export type Cell = string | number | boolean | null
 
 export interface AttemptResult {
