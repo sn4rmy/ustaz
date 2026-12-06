@@ -9,6 +9,7 @@ import { ChatStartPage } from './pages/ChatStartPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PricingPage } from './pages/PricingPage'
+import { ProgressPage } from './pages/ProgressPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { TaskPage } from './pages/TaskPage'
 
@@ -41,6 +42,7 @@ export default function App() {
               <Route path="/chat" element={<ChatStartPage />} />
               <Route path="/chat/:sessionId" element={<ChatPage />} />
               <Route path="/chat/:sessionId/task" element={<TaskPage />} />
+              <Route path="/progress" element={<ProgressPage />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>

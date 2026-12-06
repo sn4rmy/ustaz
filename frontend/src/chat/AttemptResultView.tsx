@@ -52,7 +52,8 @@ export function AttemptResultView({
       mm.add(MEDIA.motion, () => {
         const tl = gsap.timeline({ defaults: { ease: EASE.out } })
         tl.from(root.current, { opacity: 0, y: 12, duration: DURATION.fast })
-        tl.from('.mastery-fill', { width: `${before}%`, duration: DURATION.base }, '<')
+        // From the old value to the new one: scaleX keeps the animation off the layout.
+        tl.from('.mastery-fill', { scaleX: mastery.p_before / mastery.p_after, duration: DURATION.base }, '<')
         if (result.correct) {
           gsap.set('.result-check', { strokeDasharray: 1, strokeDashoffset: 1 })
           tl.to('.result-check', { strokeDashoffset: 0, duration: DURATION.base })

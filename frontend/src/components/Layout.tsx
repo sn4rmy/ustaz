@@ -56,6 +56,9 @@ export function Layout() {
             <NavLink to="/chat" className={navClass}>
               {t('nav.chat')}
             </NavLink>
+            <NavLink to="/progress" className={navClass}>
+              {t('nav.progress')}
+            </NavLink>
             <NavLink to="/pricing" className={navClass}>
               {t('nav.pricing')}
             </NavLink>

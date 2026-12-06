@@ -21,7 +21,7 @@ export function MasteryBar({ value, threshold, label, className = '' }: Props) {
       className={`relative h-1.5 w-full rounded-full bg-surface-muted ${className}`}
     >
       <div
-        className={`mastery-fill h-full rounded-full ${mastered ? 'bg-success' : 'bg-primary'}`}
+        className={`mastery-fill h-full origin-left rounded-full ${mastered ? 'bg-success' : 'bg-primary'}`}
         style={{ width: `${percent(value)}%` }}
       />
       <span
