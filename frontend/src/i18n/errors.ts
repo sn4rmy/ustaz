@@ -14,6 +14,11 @@ const KNOWN_CODES = new Set([
   'llm_unavailable',
   'validation_error',
   'no_error_to_review',
+  'unsupported_file_type',
+  'unreadable_file',
+  'empty_material',
+  'course_not_found',
+  'topic_not_found',
 ])
 
 export function errorText(t: TFunction, error: unknown): string {

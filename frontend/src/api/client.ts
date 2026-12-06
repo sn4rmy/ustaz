@@ -75,15 +75,17 @@ async function readDetail(response: Response): Promise<string> {
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
   const { method = 'GET', body, auth = true } = options
+  // A file upload goes as FormData: the browser sets the multipart Content-Type itself.
+  const isForm = body instanceof FormData
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const accessToken = auth ? tokens.access() : null
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   try {
     return await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'network_error')

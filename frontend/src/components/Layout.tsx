@@ -9,7 +9,7 @@ import { LanguageSwitcher } from './LanguageSwitcher'
 import { PageTransition } from './PageTransition'
 import { Badge, Button } from './ui'
 
-const anyMocks = (['auth', 'courses', 'chat', 'items', 'billing'] as const).some(isMocked)
+const anyMocks = (['auth', 'courses', 'chat', 'items', 'billing', 'admin'] as const).some(isMocked)
 
 function navClass({ isActive }: { isActive: boolean }) {
   return `rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
@@ -59,6 +59,11 @@ export function Layout() {
             <NavLink to="/pricing" className={navClass}>
               {t('nav.pricing')}
             </NavLink>
+            {user?.role === 'admin' && (
+              <NavLink to="/admin" className={navClass}>
+                {t('nav.admin')}
+              </NavLink>
+            )}
           </nav>
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <LanguageSwitcher onChange={saveLanguage} />
