@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from app.llm import ChatMessage, LLMError
 from app.models import Course, Message, StudySession, Topic, User
 from app.orchestrator.graph import NoErrorToReview, run_turn
 from app.orchestrator.state import PERSISTED_FIELDS, Event, SessionState
+from app.ratelimit import limit_by_user
 from app.schemas.progress import MentorDecisionOut
 from app.schemas.session import MessageCreate, MessageOut, SessionCreate, SessionOut
 
@@ -86,7 +87,11 @@ def list_messages(
     return [MessageOut.model_validate(message) for message in messages]
 
 
-@router.post("/{session_id}/messages", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{session_id}/messages",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_by_user)],
+)
 def send_message(
     session_id: int, data: MessageCreate, user: CurrentUser, db: DbSession
 ) -> MessageOut:

@@ -1,15 +1,18 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.sessions import get_own_session, save_state, turn_state
 from app.models import Item, Topic
 from app.orchestrator.graph import run_turn
+from app.ratelimit import limit_by_user
 from app.sandbox import describe
 from app.schemas.item import AttemptCreate, AttemptOut, ItemOut, NextItemRequest
 from app.schemas.progress import MasteryChangeOut, MentorDecisionOut
 
-router = APIRouter(prefix="/sessions", tags=["items"])
+router = APIRouter(
+    prefix="/sessions", tags=["items"], dependencies=[Depends(limit_by_user)]
+)
 
 
 # The answer key is left out here, and this is the only way an item leaves the API.
