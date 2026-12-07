@@ -1,3 +1,4 @@
+import json
 import math
 
 import httpx
@@ -113,4 +114,93 @@ def test_missing_api_key(gemini: list[float], monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(settings, "gemini_api_key", None)
 
     with pytest.raises(LLMError, match="GEMINI_API_KEY"):
+        llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
+
+
+@pytest.fixture
+def anthropic(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    monkeypatch.setattr(settings, "llm_provider", "anthropic")
+    monkeypatch.setattr(settings, "anthropic_api_key", "test-key")
+    delays: list[float] = []
+    monkeypatch.setattr(base, "sleep", delays.append)
+    return delays
+
+
+def anthropic_answer() -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "content": [
+                {"type": "thinking", "thinking": "", "signature": "abc"},
+                {"type": "text", "text": "Ans"},
+                {"type": "text", "text": "wer"},
+            ],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 12, "output_tokens": 30},
+        },
+    )
+
+
+def test_anthropic_request_and_answer(
+    anthropic: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requests = use_responses(monkeypatch, [anthropic_answer()])
+    messages: list[llm.ChatMessage] = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "hello"},
+        {"role": "user", "content": "What is JOIN?"},
+    ]
+
+    result = llm.generate("mentor", "system", messages)
+
+    request = requests[0]
+    assert str(request.url) == "https://api.anthropic.com/v1/messages"
+    assert request.headers["x-api-key"] == "test-key"
+    assert request.headers["anthropic-version"] == "2026-10-21"
+    assert json.loads(request.content) == {
+        "model": settings.mentor_model,
+        "max_tokens": 16000,
+        "system": "system",
+        "messages": messages,
+    }
+    assert (result.text, result.tokens_in, result.tokens_out) == ("Answer", 12, 30)
+    assert result.model == settings.mentor_model
+
+
+def test_anthropic_retries_after_429(
+    anthropic: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    too_many = httpx.Response(429, json={"type": "error"})
+    requests = use_responses(monkeypatch, [too_many, anthropic_answer()])
+
+    result = llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
+
+    assert len(requests) == 2
+    assert anthropic == [2.0]
+    assert result.text == "Answer"
+
+
+def test_anthropic_answer_without_text_is_an_error(
+    anthropic: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refusal = httpx.Response(
+        200,
+        json={
+            "content": [],
+            "stop_reason": "refusal",
+            "usage": {"input_tokens": 5, "output_tokens": 0},
+        },
+    )
+    use_responses(monkeypatch, [refusal])
+
+    with pytest.raises(LLMError, match="refusal"):
+        llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
+
+
+def test_anthropic_missing_api_key(
+    anthropic: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "anthropic_api_key", None)
+
+    with pytest.raises(LLMError, match="ANTHROPIC_API_KEY"):
         llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
