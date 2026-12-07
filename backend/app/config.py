@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     paddle_price_id: str | None = None
     paddle_webhook_secret: str | None = None
 
+    # Requests per minute: sign-in per IP address, study requests per user.
+    rate_limit_auth_per_minute: int = 10
+    rate_limit_study_per_minute: int = 30
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [
