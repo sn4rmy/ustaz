@@ -19,9 +19,11 @@ class Settings(BaseSettings):
     examiner_model: str = "gemini-3.5-flash-lite"
     mentor_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "gemini-embedding-2"
-    # Only the key of the selected provider is needed, so both are optional here.
+    # Only the keys of the selected provider are needed, so all are optional here.
+    # Gemini also serves embeddings, so its key is needed with any real provider.
     gemini_api_key: str | None = None
     openrouter_api_key: str | None = None
+    anthropic_api_key: str | None = None
     # Original files of uploaded materials, kept to re-embed them later.
     materials_dir: str = "data/materials"
     # BKT probability above which a topic counts as mastered.
