@@ -16,13 +16,34 @@ Students preparing for exams mostly use general chatbots. These don't know the c
 
 The interface is available in Kazakh, Russian and English.
 
+## MVP
+
+| ID | User story | Milestone | Required part |
+|---|---|---|---|
+| US-01 | As a student, I want to sign up and log in so that my progress is saved | M2 | |
+| US-02 | As an administrator, I want to create the "Databases (SQL)" course with topics and upload materials so that the assistant teaches from them | M2 | |
+| US-03 | As a student, I want to ask a question on a topic and get an explanation that cites the source | M2 | **AI agent** (Teacher) |
+| US-04 | As a student, I want to solve an SQL task and find out right away whether my query is correct | M2 | **AI agent** (Examiner) |
+| US-05 | As a student, I want to buy Premium to remove the daily message limit | M2 | **Payment** |
+| US-06 | As a student, I want to use the interface in Kazakh, Russian or English | M2 | |
+| US-07 | As a student, I want to see a mastery map of the topics so that I know what to review before the exam | M3 | **ML** (BKT) |
+| US-08 | As a student, I want the assistant to suggest the next step itself: an explanation, a task or a review | M3 | **AI agent** (Mentor) |
+| US-09 | As a student, I want my mistake explained, not just marked "wrong" | M3 | **AI agent** (Examiner → Teacher) |
+| US-10 | As an administrator, I want to see the log of agent calls to find errors | M3 | |
+
+Where the required parts live:
+
+- **Payment:** Paddle Billing in sandbox mode: checkout in the browser, a signed webhook updates the subscription. A mock provider gives the same flow without Paddle. Code: `backend/app/billing`, setup: [docs/payments.md](docs/payments.md).
+- **AI agents:** Teacher, Examiner and Mentor, called only by the LangGraph orchestrator. Code: `backend/app/agents`, `backend/app/orchestrator`.
+- **ML:** Bayesian Knowledge Tracing. Trained with pyBKT on open datasets in `ml/` (results: [ml/bkt/results.md](ml/bkt/results.md)); the backend updates each topic's mastery after every graded attempt (`backend/app/student_model`).
+
 ## Team
 
-| Name | Role |
-|---|---|
-| Dinmukhamet Arkhabekov | Team Lead, Backend, ML/AI |
-| Zhaskanat | Frontend |
-| Abylaikhan | DevOps/QA, Payments |
+| Name | Role | Responsible for |
+|---|---|---|
+| Dinmukhamet Arkhabekov | Team Lead, Backend, ML/AI | Agents and orchestrator, LLM adapter, course materials search, SQL sandbox, BKT model |
+| Zhaskanat Zhabykbai | Frontend | Web client, design, Kazakh/Russian/English interface |
+| Abylaikhan Bazarbai | DevOps/QA, Payments | Docker, CI, payments and subscriptions, API tests |
 
 ## Tech stack
 
@@ -43,6 +64,21 @@ backend/    API, agents, orchestration
 ml/         student model training
 docs/       diagrams and presentations
 ```
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [docs/api.md](docs/api.md) | API contract between frontend and backend |
+| [docs/architecture.png](docs/architecture.png) | Component diagram |
+| [docs/gantt.md](docs/gantt.md) | Gantt chart: tasks by week, owners, dependencies |
+| [docs/risks.md](docs/risks.md) | Risks and plan B |
+| [docs/competitors.md](docs/competitors.md) | Competitor analysis |
+| [docs/design.md](docs/design.md) | Screen design |
+| [docs/payments.md](docs/payments.md) | Paddle sandbox setup and webhook |
+| [docs/presentation/m1-pitch.pdf](docs/presentation/m1-pitch.pdf) | Milestone 1 pitch |
+| [ml/README.md](ml/README.md), [ml/bkt/results.md](ml/bkt/results.md) | BKT training and quality metrics |
+| [frontend/README.md](frontend/README.md) | Frontend settings and test data |
 
 ## Getting started
 
@@ -67,7 +103,7 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Wind
 
    Database migrations run automatically when the backend starts.
 
-3. Fill in the SQL course (topics and lecture notes):
+3. Fill in the SQL course (topics, lecture notes and tasks):
 
    ```bash
    docker compose exec backend python -m app.scripts.seed
