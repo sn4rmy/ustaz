@@ -11,7 +11,8 @@ class AgentTrace(Base):
     __tablename__ = "agent_traces"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    session_id: Mapped[int] = mapped_column(
+    # Empty for calls outside a study session, e.g. item generation by an admin.
+    session_id: Mapped[int | None] = mapped_column(
         ForeignKey("sessions.id", ondelete="CASCADE"), index=True
     )
     agent: Mapped[str] = mapped_column(String(20))
