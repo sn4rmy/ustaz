@@ -84,18 +84,31 @@ docs/       diagrams and presentations
 
 ### Whole project in Docker
 
-Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Windows with WSL 2).
+Needs [Git](https://git-scm.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Windows with WSL 2). Start Docker Desktop before running the commands. Ports 8000 and 5173 must be free.
 
-1. Create the settings file and set `JWT_SECRET` in it: any random string of at least 32 characters. For a real LLM also set `GEMINI_API_KEY`, or use `LLM_PROVIDER=fake` to run without a key.
+0. Get the code:
+
+   ```bash
+   git clone https://github.com/sn4rmy/ustaz.git
+   cd ustaz
+   ```
+
+1. Create the settings file and set `JWT_SECRET` in it: any random string of at least 32 characters. For a real LLM also set `GEMINI_API_KEY`, or use `LLM_PROVIDER=fake` to run without a key (the chat then answers with stub text).
 
    ```bash
    cp .env.example .env    # Windows: copy .env.example .env
    ```
 
-2. Build and start the database, backend and frontend:
+   A random `JWT_SECRET` in Windows PowerShell, without Python:
+
+   ```powershell
+   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+   ```
+
+2. Build and start the database, backend and frontend. `-d` runs them in the background and gives the terminal back; without it, run the next steps in a second terminal.
 
    ```bash
-   docker compose up --build
+   docker compose up --build -d
    ```
 
    - site: http://localhost:5173
@@ -118,6 +131,19 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Wind
 5. Stop with `docker compose down`. The data stays; `docker compose down -v` also deletes the database and uploaded materials.
 
 Payments use the test provider by default. To pay through the Paddle sandbox, see [docs/payments.md](docs/payments.md).
+
+#### If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| Docker Desktop says "WSL is unresponsive" | Update WSL in PowerShell as administrator: `winget install --id Microsoft.WSL --exact --source winget`, then restart the computer |
+| `port is already allocated` | Something else uses port 8000 or 5173: stop it, or stop an older run with `docker compose down` |
+| `required variable JWT_SECRET is missing a value` | `.env` is missing or `JWT_SECRET` in it is empty (step 1) |
+| Chat answers with stub text | `LLM_PROVIDER=fake` is set; for real answers set `gemini` and `GEMINI_API_KEY` |
+| Changed `LLM_PROVIDER` from `fake` to `gemini`, and search in the materials gives nothing useful | The notes were indexed by the fake provider. Start over: `docker compose down -v`, `docker compose up --build -d`, then step 3 again |
+| Changed `.env` | Apply it with `docker compose up -d` |
+
+Logs of the backend: `docker compose logs -f backend`.
 
 ### Frontend
 
