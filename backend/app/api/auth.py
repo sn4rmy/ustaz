@@ -1,10 +1,11 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbSession
 from app.api.users import to_user_out
 from app.models import User
+from app.ratelimit import limit_by_ip
 from app.schemas.auth import (
     AccessToken,
     LoginRequest,
@@ -21,7 +22,7 @@ from app.security import (
 )
 from app.users import create_user
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(limit_by_ip)])
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
