@@ -29,6 +29,7 @@ def to_subscription_out(db: Session, user_id: int) -> SubscriptionOut:
         current_period_end=subscription.current_period_end,
         messages_used_today=messages_used_today(db, user_id),
         daily_message_limit=daily_limit(plan),
+        provider=settings.payment_provider,
     )
 
 

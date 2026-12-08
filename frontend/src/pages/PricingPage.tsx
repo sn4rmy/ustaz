@@ -174,7 +174,8 @@ export function PricingPage() {
         ))}
       </div>
 
-      <p className="text-xs text-muted">{t('pricing.note')}</p>
+      {/* With the test provider Premium turns on at once, without any payment window. */}
+      {subscription.provider === 'paddle' && <p className="text-xs text-muted">{t('pricing.note')}</p>}
     </div>
   )
 }

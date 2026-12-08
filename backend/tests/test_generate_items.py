@@ -71,20 +71,23 @@ def course(test_engine: Engine) -> None:
                 bank_item("Bank task 1", difficulty=1),
                 bank_item("Bank task 2", difficulty=1),
                 bank_item("Bank task 3", difficulty=2),
-                bank_item("Bank task 4", difficulty=3),
+                # The topic teaches sorting too, so generated sort tasks fit it.
+                bank_item("Bank task 4", difficulty=3, ordered=True),
             ]
         )
         db.commit()
 
 
-def bank_item(prompt: str, difficulty: int) -> Item:
+def bank_item(prompt: str, difficulty: int, ordered: bool = False) -> Item:
+    key = "SELECT name FROM employees"
     return Item(
         topic_id=1,
         type="sql_query",
         prompt=prompt,
-        answer_key="SELECT name FROM employees",
+        answer_key=f"{key} ORDER BY salary" if ordered else key,
         fixture=FIXTURE,
         difficulty=difficulty,
+        ordered=ordered,
         source="bank",
     )
 
@@ -295,6 +298,26 @@ def test_item_with_result_of_existing_one_is_rejected(
     [trace] = generation_traces(test_engine)
     reasons = [row["rejected"] for row in trace.output["items"]]
     assert reasons == ["same_result", None, "same_result"]
+
+
+def test_sort_task_in_topic_without_sorting_is_rejected(
+    client: TestClient,
+    admin: dict[str, str],
+    course: None,
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with Session(test_engine) as db:
+        db.get_one(Item, 4).ordered = False
+        db.commit()
+    use_replies(monkeypatch, [as_reply(BY_SALARY, RICH)])
+
+    result = generate(client, admin)
+
+    assert [item["prompt"] for item in result["body"]["created"]] == [RICH["prompt"]]
+    [trace] = generation_traces(test_engine)
+    reasons = [row["rejected"] for row in trace.output["items"]]
+    assert reasons == ["ordered_not_in_topic", None]
 
 
 def test_student_cannot_generate(

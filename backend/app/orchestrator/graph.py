@@ -1,5 +1,5 @@
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.agents.examiner import grade, next_item
 from app.agents.mentor import decide
-from app.agents.teacher import TeacherInput, TeacherMode, teach
+from app.agents.teacher import TeacherInput, TeacherMode, TeacherOutput, teach
 from app.config import settings
 from app.models import AgentTrace, Attempt, Item, StudySession, Topic
+from app.orchestrator.answer_check import Solution, find_solution, without_queries
 from app.orchestrator.state import SessionState
 from app.student_model import course_mastery, current_p_known, update_mastery
 
@@ -151,15 +152,16 @@ def teacher_input(state: SessionState, db: Session) -> TeacherInput:
     return data
 
 
-def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
-    db = runtime.context.db
-    data = teacher_input(state, db)
-    topic_id = state.get("current_topic_id")
-    output = teach(db, data)
-
+def add_teacher_trace(
+    db: Session,
+    session_id: int,
+    data: TeacherInput,
+    output: TeacherOutput,
+    solution: Solution | None,
+) -> None:
     db.add(
         AgentTrace(
-            session_id=state["session_id"],
+            session_id=session_id,
             agent="teacher",
             input=asdict(data),
             output={
@@ -169,6 +171,8 @@ def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
                     {"chunk_id": fragment.chunk_id, "score": fragment.score}
                     for fragment in output.fragments
                 ],
+                # The task this reply would have solved; the student did not get it.
+                "blocked_item_id": solution.item.id if solution else None,
             },
             model=output.llm.model,
             tokens_in=output.llm.tokens_in,
@@ -176,6 +180,28 @@ def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
             latency_ms=output.llm.latency_ms,
         )
     )
+
+
+def teacher(state: SessionState, runtime: Runtime[TurnContext]) -> SessionState:
+    db = runtime.context.db
+    data = teacher_input(state, db)
+    topic_id = state.get("current_topic_id")
+    output = teach(db, data)
+    solution = find_solution(db, output.text, state["student_id"], state["course_id"])
+    add_teacher_trace(db, state["session_id"], data, output, solution)
+
+    if solution is not None:
+        # "Attempt first": a query of the reply solves a task the student has not
+        # solved. The Teacher writes the reply again without that query; it is told
+        # only its own query, the answer key stays here.
+        data = replace(data, blocked_query=solution.query)
+        output = teach(db, data)
+        solution = find_solution(
+            db, output.text, state["student_id"], state["course_id"]
+        )
+        if solution is not None:
+            output.text = without_queries(output.text)
+        add_teacher_trace(db, state["session_id"], data, output, solution)
     # A hint is not an explanation, so the Mentor still suggests to learn the topic.
     explained = list(state.get("explained_topic_ids") or [])
     if topic_id is not None and data.mode == "explain" and topic_id not in explained:

@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from app.orchestrator.answer_check import run_or_none, sql_queries
 from app.sandbox import QueryResult, SandboxError, compare, describe, run_query, sqlite
 from app.scripts.seed import FIXTURE_PATH, MATERIALS_DIR, TOPICS, load_items
 
@@ -162,3 +163,25 @@ def test_seed_materials_do_not_contain_answer_keys() -> None:
         for item in topic_items:
             for name, text in materials.items():
                 assert words(item["answer_key"]) not in text, (name, item["prompt"])
+
+
+def test_seed_examples_do_not_give_the_result_of_an_answer_key() -> None:
+    # Another query with the key's result is a solution too, and the Teacher's reply
+    # with one would be replaced by a hint (orchestrator/answer_check.py).
+    fixture = FIXTURE_PATH.read_text(encoding="utf-8")
+    keys = [
+        (item, run_query(fixture, item["answer_key"]))
+        for topic_items in load_items().values()
+        for item in topic_items
+    ]
+    for path in MATERIALS_DIR.glob("*.md"):
+        for query in sql_queries(path.read_text(encoding="utf-8")):
+            result = run_or_none(fixture, query)
+            if result is None:
+                continue
+            for item, key in keys:
+                assert not compare(result, key, item["ordered"]), (
+                    path.name,
+                    query,
+                    item["prompt"],
+                )

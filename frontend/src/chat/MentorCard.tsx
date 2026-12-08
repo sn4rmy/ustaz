@@ -23,7 +23,7 @@ export function MentorCard({ decision, busy, onAction }: Props) {
     learn: t('chat.actions.explain'),
     practice: t('chat.actions.task'),
     next_topic: t('mentor.goToTopic'),
-    course_done: null,
+    course_done: t('mentor.openProgress'),
   }[decision.action]
 
   return (

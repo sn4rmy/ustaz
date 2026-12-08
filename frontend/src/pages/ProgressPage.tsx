@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
-import { chatApi, itemsApi, progressApi } from '../api'
+import { chatApi, coursesApi, itemsApi, progressApi } from '../api'
 import { ApiError } from '../api/client'
 import type { Progress, RecentAttempt, TopicProgress } from '../api/types'
 import { MasteryBar } from '../chat/MasteryBar'
@@ -14,37 +14,54 @@ import { gsap, useGSAP } from '../motion/gsap'
 import { DURATION, EASE, MEDIA } from '../motion/tokens'
 import type { ChatLocationState } from './ChatPage'
 
-// The progress of the course of the last chat session: the session is also where
-// "continue with this topic" leads.
+// The course of the session, or null if the browser remembers a session of another user.
+async function sessionCourseId(sessionId: number): Promise<number | null> {
+  try {
+    return (await chatApi.session(sessionId)).course_id
+  } catch (err) {
+    if (err instanceof ApiError && err.detail === 'session_not_found') return null
+    throw err
+  }
+}
+
+// The progress of the course of the last chat session. Sign-out forgets the sessions,
+// so after a new sign-in, or in another browser, it is the first course: the MVP has one.
+// The session is also where "continue with this topic" leads; without one it is created.
 export function ProgressPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const root = useRef<HTMLDivElement>(null)
-  const [sessionId] = useState(chatStorage.lastSessionId)
+  const [sessionId, setSessionId] = useState(chatStorage.lastSessionId)
+  const [courseId, setCourseId] = useState<number | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
-  const [noSession, setNoSession] = useState(sessionId === null)
-  const [error, setError] = useState<string | null>(null)
+  const [noCourse, setNoCourse] = useState(false)
+  const [error, setError] = useState<unknown>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [opening, setOpening] = useState<number | null>(null)
 
   useEffect(() => {
-    if (sessionId === null) return
     let cancelled = false
-    chatApi
-      .session(sessionId)
-      .then((session) => progressApi.get(session.course_id))
-      .then((data) => {
-        if (!cancelled) setProgress(data)
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        if (err instanceof ApiError && err.detail === 'session_not_found') setNoSession(true)
-        else setError(errorText(t, err))
-      })
+    async function load() {
+      const lastId = chatStorage.lastSessionId()
+      let id = lastId === null ? null : await sessionCourseId(lastId)
+      if (lastId !== null && id === null && !cancelled) setSessionId(null)
+      id ??= (await coursesApi.list())[0]?.id ?? null
+      if (cancelled) return
+      if (id === null) {
+        setNoCourse(true)
+        return
+      }
+      setCourseId(id)
+      const data = await progressApi.get(id)
+      if (!cancelled) setProgress(data)
+    }
+    load().catch((err: unknown) => {
+      if (!cancelled) setError(err)
+    })
     return () => {
       cancelled = true
     }
-  }, [sessionId, t, reloadKey])
+  }, [reloadKey])
 
   useGSAP(
     () => {
@@ -66,27 +83,29 @@ export function ProgressPage() {
   // Like the Mentor: a topic without attempts starts with an explanation, otherwise
   // with a task.
   async function continueTopic(topic: TopicProgress) {
-    if (sessionId === null) return
-    chatStorage.saveSession(sessionId, { ...chatStorage.session(sessionId), topicId: topic.topic_id })
-    if (topic.attempts_count === 0) {
-      const content = t('chat.explainPrompt', { topic: topic.title })
-      const state: ChatLocationState = { send: { content, action: 'explain', topicId: topic.topic_id } }
-      navigate(`/chat/${sessionId}`, { state })
-      return
-    }
+    if (courseId === null) return
     setOpening(topic.topic_id)
     setError(null)
     try {
-      const item = await itemsApi.next(sessionId, topic.topic_id)
-      chatStorage.saveTask(sessionId, item)
-      navigate(`/chat/${sessionId}/task`, { state: { item } })
+      const id = sessionId ?? (await chatApi.createSession(courseId)).id
+      setSessionId(id)
+      chatStorage.saveSession(id, { ...chatStorage.session(id), topicId: topic.topic_id })
+      if (topic.attempts_count === 0) {
+        const content = t('chat.explainPrompt', { topic: topic.title })
+        const state: ChatLocationState = { send: { content, action: 'explain', topicId: topic.topic_id } }
+        navigate(`/chat/${id}`, { state })
+        return
+      }
+      const item = await itemsApi.next(id, topic.topic_id)
+      chatStorage.saveTask(id, item)
+      navigate(`/chat/${id}/task`, { state: { item } })
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? t('task.noItems') : errorText(t, err))
+      setError(err instanceof ApiError && err.status === 404 ? 'task.noItems' : err)
       setOpening(null)
     }
   }
 
-  if (noSession) {
+  if (noCourse) {
     return (
       <Card className="mx-auto w-full max-w-md text-center">
         <h1 className="font-display text-xl font-semibold">{t('progress.title')}</h1>
@@ -113,9 +132,9 @@ export function ProgressPage() {
         )}
       </div>
 
-      {error && (
+      {error !== null && (
         <Alert>
-          {error}{' '}
+          {errorText(t, error)}{' '}
           {!progress && (
             <button
               type="button"
@@ -131,7 +150,7 @@ export function ProgressPage() {
         </Alert>
       )}
 
-      {!progress && !error && <Loading label={t('common.loading')} />}
+      {!progress && error === null && <Loading label={t('common.loading')} />}
 
       {progress && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">

@@ -250,6 +250,8 @@ export interface Subscription {
   current_period_end: string | null
   messages_used_today: number
   daily_message_limit: number | null
+  // How Premium is paid for; the Paddle note is shown only for paddle.
+  provider: 'mock' | 'paddle'
 }
 
 export type CheckoutResponse =
