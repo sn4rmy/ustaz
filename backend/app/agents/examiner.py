@@ -40,20 +40,35 @@ class GradeResult:
     misconception_tags: list[MisconceptionTag] = field(default_factory=list)
 
 
-def next_item(db: Session, topic_id: int, user_id: int) -> Item | None:
+def next_item(
+    db: Session, topic_id: int, user_id: int, open_item_id: int | None
+) -> Item | None:
     items = db.scalars(select(Item).where(Item.topic_id == topic_id)).all()
     if not items:
         return None
-    solved = set(
-        db.scalars(
-            select(Attempt.item_id).where(Attempt.user_id == user_id, Attempt.correct)
-        )
-    )
-    unsolved = [item for item in items if item.id not in solved]
-    if not unsolved:
-        return random.choice(items)
-    easiest = min(item.difficulty for item in unsolved)
-    return random.choice([item for item in unsolved if item.difficulty == easiest])
+    attempts = db.execute(
+        select(Attempt.item_id, Attempt.correct)
+        .join(Item)
+        .where(Attempt.user_id == user_id, Item.topic_id == topic_id)
+    ).all()
+    tried = {item_id for item_id, _ in attempts}
+    solved = {item_id for item_id, correct in attempts if correct}
+    # Untried tasks first: only the first attempt at a task changes the mastery.
+    groups = [
+        [item for item in items if item.id not in tried],
+        [item for item in items if item.id not in solved],
+        list(items),
+    ]
+    for group in groups:
+        # "Another task" must not give the open task again.
+        others = [item for item in group if item.id != open_item_id]
+        if others:
+            easiest = min(item.difficulty for item in others)
+            return random.choice(
+                [item for item in others if item.difficulty == easiest]
+            )
+    # The open task is the only one in the topic.
+    return items[0]
 
 
 def sorted_cells(row: tuple[Cell, ...]) -> tuple[Cell, ...]:

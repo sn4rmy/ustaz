@@ -61,15 +61,20 @@ def headers(client: TestClient, test_engine: Engine) -> dict[str, str]:
 
 
 def answer(
-    client: TestClient, headers: dict[str, str], course_id: int, item_id: int, sql: str
+    client: TestClient, headers: dict[str, str], course_id: int, topic_id: int, sql: str
 ) -> dict:
-    session = client.post(
+    session_id = client.post(
         "/api/sessions", headers=headers, json={"course_id": course_id}
-    )
-    response = client.post(
-        f"/api/sessions/{session.json()['id']}/attempts",
+    ).json()["id"]
+    item = client.post(
+        f"/api/sessions/{session_id}/items/next",
         headers=headers,
-        json={"item_id": item_id, "answer": sql},
+        json={"topic_id": topic_id},
+    ).json()
+    response = client.post(
+        f"/api/sessions/{session_id}/attempts",
+        headers=headers,
+        json={"item_id": item["id"], "answer": sql},
     )
     return response.json()
 
@@ -106,14 +111,16 @@ def test_progress_before_any_attempt(
 
 def test_progress_after_attempts(client: TestClient, headers: dict[str, str]) -> None:
     answer(client, headers, 1, 1, WRONG)
+    # Another session, the same task: the retry does not change the mastery.
     last = answer(client, headers, 1, 1, RIGHT)
-    answer(client, headers, 2, 2, RIGHT)
+    answer(client, headers, 2, 3, RIGHT)
 
     body = client.get("/api/progress?course_id=1", headers=headers).json()
 
     order_by = body["topics"][1]
     assert order_by["p_known"] == last["mastery"]["p_after"]
-    assert order_by["attempts_count"] == 2
+    assert last["mastery"]["counted"] is False
+    assert order_by["attempts_count"] == 1
     assert body["topics"][0]["attempts_count"] == 0
     # Only this course, the newest first.
     assert [

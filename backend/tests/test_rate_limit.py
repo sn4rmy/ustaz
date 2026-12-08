@@ -121,8 +121,9 @@ def test_study_requests_are_limited_per_user(
     other_student = client.post(
         "/api/sessions/2/items/next", headers=other, json={"topic_id": 1}
     )
-    # Requests without an LLM call or a task are not limited.
+    # The Mentor's step has no LLM call, but it changes the session, so it counts too.
     mentor = client.post("/api/sessions/1/next", headers=student)
+    progress = client.get("/api/progress?course_id=1", headers=student)
 
     assert [message.status_code, item.status_code, attempt.status_code] == [
         201,
@@ -130,8 +131,10 @@ def test_study_requests_are_limited_per_user(
         201,
     ]
     assert_too_many_requests(fourth)
+    assert_too_many_requests(mentor)
     assert other_student.status_code == 200
-    assert mentor.status_code == 200
+    # Reading is not limited.
+    assert progress.status_code == 200
 
 
 @pytest.mark.usefixtures("course")
