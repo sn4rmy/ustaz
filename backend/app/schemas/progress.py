@@ -19,6 +19,7 @@ class MasteryChangeOut(BaseModel):
     p_before: float
     p_after: float
     mastered: bool
+    counted: bool
 
 
 class TopicProgressOut(BaseModel):

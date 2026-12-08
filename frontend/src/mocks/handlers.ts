@@ -431,6 +431,7 @@ export const mockItems = {
       prompt: item.prompt,
       schema: SCHEMA,
       difficulty: item.difficulty,
+      source: 'bank',
     })
   },
 
@@ -440,7 +441,10 @@ export const mockItems = {
     if (!session) return Promise.reject(new ApiError(404, 'session_not_found'))
     if (!item) return Promise.reject(new ApiError(404, 'item_not_found'))
     const { tags, ...graded } = grade(item, answer.trim())
-    const { before, after } = updateMastery(item.topicId, graded.correct)
+    // Like the backend: only the first attempt at a task changes the mastery.
+    const counted = !state.attempts.some((a) => a.item_id === item.id)
+    const p = pKnown(item.topicId)
+    const { before, after } = counted ? updateMastery(item.topicId, graded.correct) : { before: p, after: p }
     session.current_topic_id = item.topicId
     session.last_attempt = { item_id: item.id, correct: graded.correct, tags }
     const attemptId = nextId()
@@ -458,7 +462,13 @@ export const mockItems = {
         attempt_id: attemptId,
         score: graded.correct ? 1 : 0,
         misconception_tags: tags,
-        mastery: { topic_id: item.topicId, p_before: before, p_after: after, mastered: isMastered(after) },
+        mastery: {
+          topic_id: item.topicId,
+          p_before: before,
+          p_after: after,
+          mastered: isMastered(after),
+          counted,
+        },
         next: decide(session),
       },
       500,

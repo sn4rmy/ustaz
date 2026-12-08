@@ -113,6 +113,8 @@ export interface Item {
   prompt: string
   schema: TableSchema[]
   difficulty: number
+  // generated: written by an LLM, shown with the "AI-generated" mark.
+  source: 'bank' | 'generated'
 }
 
 export type MentorAction = 'learn' | 'practice' | 'next_topic' | 'course_done'
@@ -153,8 +155,9 @@ export interface GenerateItemsResult {
 // One call of an agent in the trace log. input and output depend on the agent and mode.
 export interface AgentTrace {
   id: number
-  session_id: number
-  user_email: string
+  // null for calls outside a study session, e.g. item generation by an admin.
+  session_id: number | null
+  user_email: string | null
   agent: AgentName
   model: string | null
   tokens_in: number
@@ -188,6 +191,8 @@ export interface MasteryChange {
   p_before: number
   p_after: number
   mastered: boolean
+  // false for a repeated attempt at a task: only the first attempt changes the mastery.
+  counted: boolean
 }
 
 export interface AttemptResult {

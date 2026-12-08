@@ -24,6 +24,7 @@ def to_item_out(item: Item) -> ItemOut:
         prompt=item.prompt,
         table_schema=describe(item.fixture) if item.fixture else [],
         difficulty=item.difficulty,
+        source=item.source,
     )
 
 
@@ -31,7 +32,7 @@ def to_item_out(item: Item) -> ItemOut:
 def next_item(
     session_id: int, data: NextItemRequest, user: CurrentUser, db: DbSession
 ) -> ItemOut:
-    session = get_own_session(db, session_id, user.id)
+    session = get_own_session(db, session_id, user.id, lock=True)
     topic = db.get(Topic, data.topic_id)
     if topic is None or topic.course_id != session.course_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "topic_not_found")
@@ -51,7 +52,7 @@ def next_item(
 def create_attempt(
     session_id: int, data: AttemptCreate, user: CurrentUser, db: DbSession
 ) -> AttemptOut:
-    session = get_own_session(db, session_id, user.id)
+    session = get_own_session(db, session_id, user.id, lock=True)
     item = db.scalar(
         select(Item)
         .join(Topic)
@@ -59,6 +60,10 @@ def create_attempt(
     )
     if item is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "item_not_found")
+    # Only the task the Examiner gave in this session can be answered. After a right
+    # answer it is closed, and so is a task replaced by another one.
+    if item.id != session.state.get("pending_item_id"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "item_not_open")
 
     # No LLM call here, so attempts don't count toward the daily message limit.
     state = turn_state(session, user, "attempt")

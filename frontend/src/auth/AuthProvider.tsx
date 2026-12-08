@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next'
 
 import { authApi, usersApi } from '../api'
-import { configureAuth } from '../api/client'
+import { ApiError, configureAuth } from '../api/client'
 import { tokens } from '../api/tokens'
 import type { RegisterRequest, User, UserUpdate } from '../api/types'
 import { type AuthContextValue, type AuthStatus, AuthContext } from './context'
@@ -48,8 +48,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((me) => {
         if (!cancelled) applyUser(me)
       })
-      .catch(() => {
-        if (!cancelled) logout()
+      .catch((err: unknown) => {
+        if (cancelled) return
+        // A rejected token ends the session. If the backend is just unreachable, the
+        // tokens stay, so the next reload signs the user in again.
+        if (err instanceof ApiError && err.status === 401) logout()
+        else {
+          setUser(null)
+          setStatus('anonymous')
+        }
       })
     return () => {
       cancelled = true

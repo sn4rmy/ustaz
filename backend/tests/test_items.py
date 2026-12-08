@@ -128,6 +128,7 @@ def test_next_item_has_schema_and_opens_task(
             }
         ],
         "difficulty": 1,
+        "source": "bank",
     }
     state = session_state(test_engine)
     assert (state["current_topic_id"], state["pending_item_id"]) == (1, 1)
@@ -153,6 +154,7 @@ def test_right_answer_is_correct_and_closes_task(
         "p_before": prior,
         "p_after": pytest.approx(update(prior, True, default_params())),
         "mastered": False,
+        "counted": True,
     }
     assert body.pop("next")["action"] == "practice"
     assert body == {
@@ -231,17 +233,70 @@ def test_answer_key_is_never_sent(client: TestClient, headers: dict[str, str]) -
         assert "answer_key" not in response.text
 
 
-def test_easiest_unsolved_item_comes_first(
+def test_easiest_untried_item_comes_first(
     client: TestClient, headers: dict[str, str]
 ) -> None:
     assert next_item(client, headers).json()["id"] == 1
     attempt(client, headers, WRONG)
-    # Not solved yet, so the same task comes again.
+
+    # Another task: the open one is not given again, the untried one comes.
+    assert next_item(client, headers).json()["id"] == 2
+    attempt(client, headers, RIGHT, item_id=2)
+    # Only the unsolved task is left.
+    assert next_item(client, headers).json()["id"] == 1
+    attempt(client, headers, RIGHT)
+    # All solved: any task but the last one.
+    assert next_item(client, headers).json()["id"] in (1, 2)
+
+
+def test_only_task_of_topic_is_given_again(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    with Session(test_engine) as db:
+        db.get_one(Item, 2).topic_id = 2
+        db.commit()
+
+    assert next_item(client, headers).json()["id"] == 1
     assert next_item(client, headers).json()["id"] == 1
 
-    attempt(client, headers, RIGHT)
 
-    assert next_item(client, headers).json()["id"] == 2
+def test_retry_does_not_change_mastery(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    next_item(client, headers)
+
+    wrong = attempt(client, headers, WRONG).json()
+    right = attempt(client, headers, RIGHT).json()
+
+    # The first attempt counts, the retry after seeing the result does not.
+    assert wrong["mastery"]["counted"] is True
+    assert wrong["mastery"]["p_after"] < wrong["mastery"]["p_before"]
+    assert right["correct"] is True
+    assert right["mastery"]["counted"] is False
+    assert right["mastery"]["p_before"] == right["mastery"]["p_after"]
+    assert right["mastery"]["p_after"] == wrong["mastery"]["p_after"]
+    with Session(test_engine) as db:
+        traces = db.scalars(
+            select(AgentTrace)
+            .where(AgentTrace.agent == "mentor")
+            .order_by(AgentTrace.id)
+        ).all()
+    updates = [t.input["counted"] for t in traces if t.input["action"] == "update"]
+    assert updates == [True, False]
+
+
+def test_only_open_task_can_be_answered(
+    client: TestClient, headers: dict[str, str]
+) -> None:
+    never_given = attempt(client, headers, RIGHT)
+    next_item(client, headers)
+    attempt(client, headers, RIGHT)
+    # The right answer closed the task, so sending it again changes nothing.
+    again = attempt(client, headers, RIGHT)
+
+    for response in (never_given, again):
+        assert response.status_code == 409
+        assert response.json() == {"detail": "item_not_open"}
 
 
 def test_topic_without_items(client: TestClient, headers: dict[str, str]) -> None:

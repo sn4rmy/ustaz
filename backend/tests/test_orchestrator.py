@@ -267,6 +267,7 @@ def test_review_error_without_wrong_attempt_is_409(
     url = "/api/sessions/1/messages"
 
     no_attempt = client.post(url, headers=headers, json=review)
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
     client.post(
         "/api/sessions/1/attempts",
         headers=headers,
@@ -310,6 +311,70 @@ def test_open_new_task_does_not_turn_review_into_hint(test_engine: Engine) -> No
     trace = teacher_trace(test_engine)
     assert trace.input["mode"] == "review_error"
     assert trace.input["sql_error"] == "no such column: nme"
+
+
+def test_task_open_in_other_session_turns_explain_into_hint(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
+    client.post("/api/sessions", headers=headers, json={"course_id": 1})
+
+    # A new session must not be a way to get the solution before trying the task.
+    response = client.post(
+        "/api/sessions/2/messages",
+        headers=headers,
+        json={"content": "Write the query: Rich employees", "action": "explain"},
+    )
+
+    assert response.status_code == 201
+    trace = teacher_trace(test_engine)
+    assert trace.session_id == 2
+    assert trace.input["mode"] == "hint"
+    assert trace.input["task_prompt"] == "Rich employees"
+
+
+def test_new_task_closes_tasks_of_other_sessions(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
+    client.post("/api/sessions", headers=headers, json={"course_id": 1})
+    client.post("/api/sessions/2/items/next", headers=headers, json={"topic_id": 1})
+
+    old = client.post(
+        "/api/sessions/1/attempts",
+        headers=headers,
+        json={"item_id": 1, "answer": RIGHT},
+    )
+
+    assert old.status_code == 409
+    assert old.json() == {"detail": "item_not_open"}
+    with Session(test_engine) as db:
+        assert db.get_one(StudySession, 1).state.get("pending_item_id") is None
+        assert db.get_one(StudySession, 2).state["pending_item_id"] == 1
+
+
+def test_teacher_gets_the_mastery_of_the_topic(
+    client: TestClient,
+    headers: dict[str, str],
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    contents: list[str] = []
+
+    def generate(model: str, system: str, messages: list) -> tuple[str, int, int]:
+        contents.append(messages[-1]["content"])
+        return "WHERE filters rows.\nSOURCES: 1", 10, 5
+
+    monkeypatch.setattr(fake, "generate", generate)
+    client.post(
+        "/api/sessions/1/messages",
+        headers=headers,
+        json={"content": "What is WHERE?", "topic_id": 1, "action": "explain"},
+    )
+
+    prior = client.post("/api/sessions/1/next", headers=headers).json()["p_known"]
+    assert teacher_trace(test_engine).input["p_known"] == prior
+    assert f"Mastery: {prior:.2f}" in contents[0]
 
 
 def imported_modules(path: Path) -> set[str]:

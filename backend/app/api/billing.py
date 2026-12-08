@@ -15,18 +15,20 @@ from app.schemas.billing import (
     PlanInfo,
     SubscriptionOut,
 )
+from app.users import get_plan
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 def to_subscription_out(db: Session, user_id: int) -> SubscriptionOut:
     subscription = get_subscription(db, user_id)
+    plan = get_plan(db, user_id)
     return SubscriptionOut(
-        plan=subscription.plan,
+        plan=plan,
         status=subscription.status,
         current_period_end=subscription.current_period_end,
         messages_used_today=messages_used_today(db, user_id),
-        daily_message_limit=daily_limit(subscription.plan),
+        daily_message_limit=daily_limit(plan),
     )
 
 

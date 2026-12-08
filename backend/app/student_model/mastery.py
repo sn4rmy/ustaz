@@ -23,6 +23,13 @@ def params_for(topic: Topic) -> BktParams:
     return default_params()
 
 
+def current_p_known(db: Session, user_id: int, topic_id: int) -> float:
+    mastery = db.get(Mastery, (user_id, topic_id))
+    if mastery is not None:
+        return mastery.p_known
+    return params_for(db.get_one(Topic, topic_id)).prior
+
+
 def update_mastery(
     db: Session, user_id: int, topic_id: int, correct: bool
 ) -> tuple[float, float]:

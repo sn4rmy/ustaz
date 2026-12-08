@@ -36,6 +36,9 @@ def generate(
     except (KeyError, IndexError):
         raise LLMError(f"Gemini returned no answer: {data}") from None
     text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+    if not text.strip():
+        reason = data["candidates"][0].get("finishReason")
+        raise LLMError(f"Gemini returned no text, finishReason: {reason}")
 
     usage = data.get("usageMetadata", {})
     # Thinking tokens are billed as output, so they count towards the budget.

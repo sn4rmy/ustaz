@@ -22,6 +22,8 @@ class ItemOut(BaseModel):
     # "schema" is taken by BaseModel, so the field has another name in Python.
     table_schema: list[TableSchema] = Field(serialization_alias="schema")
     difficulty: int
+    # "generated" tasks were written by an LLM and are marked so in the interface.
+    source: Literal["bank", "generated"]
 
 
 class AttemptCreate(BaseModel):

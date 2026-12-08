@@ -7,6 +7,9 @@ import httpx
 MAX_ATTEMPTS = 3
 TIMEOUT_SECONDS = 60
 MAX_RETRY_DELAY_SECONDS = 30
+# Rate limit and temporary overload: Gemini answers 503 when the model is busy,
+# Anthropic 529. Other errors (bad key, bad request) won't go away on a retry.
+RETRY_STATUSES = {429, 500, 502, 503, 504, 529}
 
 # Shared client; tests replace it with one that has a mock transport.
 http = httpx.Client(timeout=TIMEOUT_SECONDS)
@@ -43,7 +46,7 @@ def post_json(url: str, headers: dict[str, str], body: dict) -> dict:
             response = http.post(url, headers=headers, json=body)
         except httpx.HTTPError as error:
             raise LLMError(f"Request to {url} failed: {error}") from error
-        if response.status_code == 429 and attempt < MAX_ATTEMPTS:
+        if response.status_code in RETRY_STATUSES and attempt < MAX_ATTEMPTS:
             sleep(retry_delay(response, attempt))
             continue
         if response.is_error:

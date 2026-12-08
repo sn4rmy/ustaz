@@ -100,14 +100,39 @@ def test_retry_after_header_sets_the_delay(
     assert gemini == [7]
 
 
+def test_overloaded_model_is_retried(
+    gemini: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    busy = httpx.Response(503, json={"error": {"status": "UNAVAILABLE"}})
+    requests = use_responses(monkeypatch, [busy, gemini_answer()])
+
+    result = llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
+
+    assert len(requests) == 2
+    assert result.text == "Answer"
+
+
 def test_other_errors_are_not_retried(
     gemini: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    requests = use_responses(monkeypatch, [httpx.Response(500, text="boom")])
+    requests = use_responses(monkeypatch, [httpx.Response(400, text="bad request")])
 
-    with pytest.raises(LLMError, match="500"):
+    with pytest.raises(LLMError, match="400"):
         llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
     assert len(requests) == 1
+
+
+def test_gemini_answer_without_text_is_an_error(
+    gemini: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    empty = httpx.Response(
+        200,
+        json={"candidates": [{"content": {"parts": []}, "finishReason": "MAX_TOKENS"}]},
+    )
+    use_responses(monkeypatch, [empty])
+
+    with pytest.raises(LLMError, match="MAX_TOKENS"):
+        llm.generate("teacher", "system", [{"role": "user", "content": "hi"}])
 
 
 def test_missing_api_key(gemini: list[float], monkeypatch: pytest.MonkeyPatch) -> None:

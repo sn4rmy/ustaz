@@ -13,7 +13,7 @@ from app.billing.limits import (
     today,
 )
 from app.config import settings
-from app.models import UsageDaily
+from app.models import Subscription, UsageDaily
 
 STUDENT = {
     "email": "student@example.com",
@@ -76,6 +76,23 @@ def test_mock_payment_switches_user_to_premium(client: TestClient) -> None:
     assert subscription["current_period_end"] is not None
     me = client.get("/api/users/me", headers=headers)
     assert me.json()["plan"] == "premium"
+
+
+def test_mock_premium_ends_with_its_period(
+    client: TestClient, test_engine: Engine
+) -> None:
+    headers = student_headers(client)
+    client.post("/api/billing/mock/complete", headers=headers)
+    with Session(test_engine) as db:
+        subscription = db.get_one(Subscription, 1)
+        subscription.current_period_end = datetime.now(UTC) - timedelta(minutes=1)
+        db.commit()
+
+    subscription = client.get("/api/billing/subscription", headers=headers).json()
+    me = client.get("/api/users/me", headers=headers).json()
+
+    assert subscription["plan"] == me["plan"] == "free"
+    assert subscription["daily_message_limit"] == settings.free_daily_message_limit
 
 
 def test_mock_payment_is_not_found_with_real_provider(

@@ -29,6 +29,8 @@ class MasteryChange(TypedDict):
     p_before: float
     p_after: float
     mastered: bool
+    # False for a repeated attempt at a task: the mastery stays the same.
+    counted: bool
 
 
 class SessionState(TypedDict, total=False):
@@ -44,6 +46,8 @@ class SessionState(TypedDict, total=False):
     # Topics the Teacher has explained in this session.
     explained_topic_ids: list[int]
     pending_item_id: int | None
+    # Task without an attempt in any session of the student, found by route.
+    open_item_id: int | None
     # Last attempt: grade, tags, the student's query and the SQLite error.
     # Never the answer key: the Teacher reads this for review_error.
     last_grade: dict | None
@@ -57,6 +61,7 @@ class SessionState(TypedDict, total=False):
     answer: str
     teacher_output: Reply
     grade: GradeResult
+    first_attempt: bool
     mastery_change: MasteryChange
     mentor_decision: MentorDecision
     reply: Reply

@@ -20,8 +20,12 @@ logger = logging.getLogger(__name__)
 HISTORY_SIZE = 6
 
 
-def get_own_session(db: Session, session_id: int, user_id: int) -> StudySession:
-    session = db.get(StudySession, session_id)
+def get_own_session(
+    db: Session, session_id: int, user_id: int, lock: bool = False
+) -> StudySession:
+    # lock: the request changes the saved state, so two requests to one session
+    # run one after another instead of overwriting each other's state.
+    session = db.get(StudySession, session_id, with_for_update=lock)
     # Someone else's session looks the same as a missing one.
     if session is None or session.user_id != user_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "session_not_found")
@@ -95,7 +99,7 @@ def list_messages(
 def send_message(
     session_id: int, data: MessageCreate, user: CurrentUser, db: DbSession
 ) -> MessageOut:
-    session = get_own_session(db, session_id, user.id)
+    session = get_own_session(db, session_id, user.id, lock=True)
     if data.topic_id is not None:
         topic = db.get(Topic, data.topic_id)
         if topic is None or topic.course_id != session.course_id:
@@ -140,9 +144,9 @@ def send_message(
     return MessageOut.model_validate(answer)
 
 
-@router.post("/{session_id}/next")
+@router.post("/{session_id}/next", dependencies=[Depends(limit_by_user)])
 def next_step(session_id: int, user: CurrentUser, db: DbSession) -> MentorDecisionOut:
-    session = get_own_session(db, session_id, user.id)
+    session = get_own_session(db, session_id, user.id, lock=True)
     # The Mentor works without an LLM, so this is not counted in the daily limit.
     result = run_turn(db, turn_state(session, user, "next"))
     save_state(session, result)
