@@ -75,9 +75,12 @@ export function Layout() {
                 <span className="hidden max-w-40 truncate text-sm font-medium md:inline">
                   {user.name}
                 </span>
-                <span className="hidden sm:inline-flex">
-                  <PlanBadge plan={user.plan} />
-                </span>
+                {/* The plan limits only a student's chat. */}
+                {user.role === 'student' && (
+                  <span className="hidden sm:inline-flex">
+                    <PlanBadge plan={user.plan} />
+                  </span>
+                )}
                 <Button variant="ghost" onClick={logout} className="px-2.5">
                   {t('nav.logout')}
                 </Button>

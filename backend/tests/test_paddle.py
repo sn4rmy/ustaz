@@ -145,6 +145,7 @@ def test_subscription_created_switches_user_to_premium(
     assert subscription["status"] == "active"
     assert subscription["current_period_end"] == "2026-12-22T09:00:00Z"
     assert subscription["daily_message_limit"] is None
+    assert subscription["provider"] == "paddle"
     with Session(test_engine) as db:
         row = db.scalars(select(Subscription)).one()
     assert row.provider == "paddle"

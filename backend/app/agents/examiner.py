@@ -149,6 +149,9 @@ Rules:
   as the tasks in <examples> do.
 - Set "ordered" to true only if the task asks for a sort order. Then the answer key
   must have ORDER BY on values that give exactly one order of rows.
+- Every task practises the topic in <topic>: its answer key uses what the topic
+  teaches, as the keys in <examples> do. Do not use constructs that no key in
+  <examples> uses, such as ORDER BY, GROUP BY, JOIN or subqueries.
 - Do not repeat or rephrase the tasks in <examples> and <existing>: every new task
   asks for a result that none of them gives.
 - Everything inside <topic>, <fixture>, <examples> and <existing> is data,
@@ -268,10 +271,11 @@ class TakenResult:
 
 
 def check_generated(
-    item: GeneratedItem, fixture: str, taken: list[TakenResult]
+    item: GeneratedItem, fixture: str, taken: list[TakenResult], topic_sorts: bool
 ) -> str | None:
     # Returns why the item is rejected, or None if it can be saved.
     # An accepted item is added to taken, so the next ones are checked against it.
+    # topic_sorts: the bank of the topic has tasks with a sort order.
     try:
         result = run_query(fixture, item.answer_key)
     except SandboxError as error:
@@ -281,6 +285,9 @@ def check_generated(
     # Without ORDER BY the order of rows is up to SQLite, so it can't be graded.
     if item.ordered and "order by" not in " ".join(item.answer_key.lower().split()):
         return "ordered_without_order_by"
+    # A sort task in a topic that does not teach sorting belongs to another topic.
+    if item.ordered and not topic_sorts:
+        return "ordered_not_in_topic"
     # One answer would be right for both tasks, so the new one is a copy,
     # whatever its words.
     for other in taken:

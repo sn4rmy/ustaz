@@ -148,6 +148,7 @@
   },
   "mentor": {
     "goToTopic": "Перейти к теме",
+    "openProgress": "Открыть прогресс",
     "mastery": "Освоение темы «{{topic}}»",
     "learn": {
       "title": "начните с объяснения темы «{{topic}}»",

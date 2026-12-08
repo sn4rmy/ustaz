@@ -59,10 +59,11 @@ def generate_topic_items(
         topic.title, fixture, examples, existing, count, difficulty
     )
 
+    topic_sorts = any(item.ordered for item in bank)
     created: list[Item] = []
     checked: list[dict] = []
     for candidate in generation.items:
-        reason = check_generated(candidate, fixture, taken)
+        reason = check_generated(candidate, fixture, taken, topic_sorts)
         item_id = None
         if reason is None:
             # The admin asked for this difficulty, so it wins over the model's guess.

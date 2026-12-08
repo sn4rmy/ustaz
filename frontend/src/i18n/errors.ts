@@ -23,7 +23,10 @@ const KNOWN_CODES = new Set([
   'topic_not_found',
 ])
 
+// Pages keep the error itself and translate it when they show it, so the text follows
+// a language switch. A string is the translation key of a page's own message.
 export function errorText(t: TFunction, error: unknown): string {
+  if (typeof error === 'string') return t(error)
   if (error instanceof ApiError) {
     if (KNOWN_CODES.has(error.detail)) return t(`errors.${error.detail}`)
     if (error.status === 422) return t('errors.validation_error')

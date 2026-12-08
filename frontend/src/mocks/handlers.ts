@@ -561,6 +561,7 @@ function subscription(): Subscription {
     current_period_end: state.periodEnd,
     messages_used_today: state.usage.date === today() ? state.usage.count : 0,
     daily_message_limit: premium ? null : FREE_DAILY_LIMIT,
+    provider: 'mock',
   }
 }
 

@@ -59,7 +59,7 @@ WHERE department_id = (SELECT id FROM departments WHERE name = 'Кадры');
 
 ```sql
 -- подзапрос вернёт id трёх отделов, а сравнение возьмёт только один
-SELECT name
+SELECT name, hire_date
 FROM employees
 WHERE department_id = (SELECT id FROM departments WHERE name <> 'Маркетинг');
 ```
@@ -72,7 +72,7 @@ WHERE department_id = (SELECT id FROM departments WHERE name <> 'Маркети�
 
 ```sql
 -- сотрудники отделов, название которых начинается на «П»
-SELECT name
+SELECT name, department_id
 FROM employees
 WHERE department_id IN (
     SELECT id FROM departments WHERE name LIKE 'П%'
@@ -114,10 +114,10 @@ WHERE department_id IN (SELECT department_id FROM departments);
 Коррелированный подзапрос ссылается на строку внешнего запроса и логически выполняется заново для каждой такой строки.
 
 ```sql
--- сотрудники, которые получают больше среднего по своему отделу
+-- сотрудники, которые получают меньше среднего по своему отделу
 SELECT e.name, e.salary
 FROM employees AS e
-WHERE e.salary > (
+WHERE e.salary < (
     SELECT AVG(x.salary)
     FROM employees AS x
     WHERE x.department_id = e.department_id
@@ -153,7 +153,7 @@ WHERE EXISTS (
 );
 
 -- отделы без сотрудников; NULL здесь не мешает
-SELECT d.name
+SELECT d.id, d.name
 FROM departments AS d
 WHERE NOT EXISTS (
     SELECT 1 FROM employees AS e WHERE e.department_id = d.id
@@ -206,7 +206,7 @@ WITH dept_avg AS (
 SELECT e.name, e.salary, a.avg_salary
 FROM employees AS e
 JOIN dept_avg AS a ON a.department_id = e.department_id
-WHERE e.salary > a.avg_salary;
+WHERE e.salary < a.avg_salary;
 ```
 
 Результат тот же, что у коррелированного подзапроса выше, но средняя по каждому отделу считается один раз.
@@ -221,9 +221,9 @@ WITH dept_stats AS (
     GROUP BY department_id
 ),
 big_depts AS (
-    SELECT department_id FROM dept_stats WHERE staff >= 4
+    SELECT department_id, staff FROM dept_stats WHERE staff >= 4
 )
-SELECT d.name
+SELECT d.name, b.staff
 FROM departments AS d
 JOIN big_depts AS b ON b.department_id = d.id;
 ```

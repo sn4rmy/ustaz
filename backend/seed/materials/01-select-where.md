@@ -142,10 +142,10 @@ WHERE hire_date BETWEEN '2023-01-01' AND '2023-12-31';
 `IN` проверяет, входит ли значение в список:
 
 ```sql
-SELECT name FROM employees WHERE department_id IN (1, 3);
+SELECT name FROM employees WHERE department_id IN (2, 3);
 ```
 
-`IN (1, 3)` — короткая запись для `department_id = 1 OR department_id = 3`. `NOT IN (1, 3)` оставляет строки, где значение не 1 и не 3, но сотрудники с `department_id IS NULL` в результат не попадут: для `NULL` условие снова неизвестно.
+`IN (2, 3)` — короткая запись для `department_id = 2 OR department_id = 3`. `NOT IN (2, 3)` оставляет строки, где значение не 2 и не 3, но сотрудники с `department_id IS NULL` в результат не попадут: для `NULL` условие снова неизвестно.
 
 `LIKE` ищет по шаблону: `%` означает любое количество символов, `_` означает ровно один символ.
 

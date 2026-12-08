@@ -48,7 +48,8 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [loadingTask, setLoadingTask] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Translated when shown (errorText), so it follows a language switch.
+  const [error, setError] = useState<unknown>(null)
   const [limitReached, setLimitReached] = useState(false)
   // Messages after this index arrived during the visit and fade in; history does not.
   const [historyCount, setHistoryCount] = useState(0)
@@ -82,7 +83,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
       } catch (err) {
         if (!cancelled) {
           setMessages([])
-          setError(errorText(t, err))
+          setError(err)
         }
       }
     }
@@ -92,7 +93,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     }
     // stored is read once per session; re-running on every render would reload the chat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, t])
+  }, [sessionId])
 
   // The message list scrolls inside itself, so only the list is moved to the bottom.
   useEffect(() => {
@@ -133,7 +134,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
     } catch (err) {
       setMessages((list) => (list ?? []).filter((m) => m.id !== pending.id))
       if (err instanceof ApiError && err.detail === 'daily_limit_reached') setLimitReached(true)
-      else setError(errorText(t, err))
+      else setError(err)
       if (!action) setInput(text)
     } finally {
       setSending(false)
@@ -161,12 +162,16 @@ function ChatSession({ sessionId }: { sessionId: number }) {
       chatStorage.saveTask(sessionId, item)
       navigate(`/chat/${sessionId}/task`, { state: { item } })
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? t('task.noItems') : errorText(t, err))
+      setError(err instanceof ApiError && err.status === 404 ? 'task.noItems' : err)
       setLoadingTask(false)
     }
   }
 
   function followMentor(next: MentorDecision) {
+    if (next.action === 'course_done') {
+      navigate('/progress')
+      return
+    }
     if (next.topic_id === null || next.topic_title === null) return
     selectTopic(next.topic_id)
     if (next.action === 'practice') {
@@ -266,7 +271,7 @@ function ChatSession({ sessionId }: { sessionId: number }) {
               </Link>
             </Alert>
           )}
-          {error && <Alert>{error}</Alert>}
+          {error !== null && <Alert>{errorText(t, error)}</Alert>}
 
           {decision && (
             <MentorCard

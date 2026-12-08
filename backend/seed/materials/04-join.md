@@ -13,7 +13,7 @@
 `INNER JOIN` (или просто `JOIN`) берёт пары строк из двух таблиц, для которых выполняется условие в `ON`. Строки без пары в результат не попадают.
 
 ```sql
-SELECT e.name, d.name AS department
+SELECT e.name, e.salary, d.name AS department
 FROM employees AS e
 JOIN departments AS d ON e.department_id = d.id;
 ```
@@ -38,7 +38,7 @@ JOIN departments AS d ON e.department_id = d.id;
 
 ```sql
 -- все сотрудники, даже без отдела
-SELECT e.name, d.name AS department
+SELECT e.name, e.hire_date, d.name AS department
 FROM employees AS e
 LEFT JOIN departments AS d ON e.department_id = d.id;
 ```
@@ -47,7 +47,7 @@ LEFT JOIN departments AS d ON e.department_id = d.id;
 
 ```sql
 -- отделы, в которых нет ни одного сотрудника
-SELECT d.name
+SELECT d.id, d.name
 FROM departments AS d
 LEFT JOIN employees AS e ON e.department_id = d.id
 WHERE e.id IS NULL;
@@ -111,7 +111,7 @@ WHERE d.name <> 'Продажи' OR d.name IS NULL;
 Соединение можно записать и без слова `JOIN`: таблицы перечисляют через запятую, а условие пишут в `WHERE`.
 
 ```sql
-SELECT e.name, d.name
+SELECT e.name, e.salary, d.name
 FROM employees AS e, departments AS d
 WHERE e.department_id = d.id;
 ```
@@ -151,7 +151,7 @@ JOIN employees AS b
 
 ```sql
 -- число сотрудников в каждом отделе, включая пустые отделы
-SELECT d.name, COUNT(e.id) AS employees
+SELECT d.id, d.name, COUNT(e.id) AS employees
 FROM departments AS d
 LEFT JOIN employees AS e ON e.department_id = d.id
 GROUP BY d.id, d.name;

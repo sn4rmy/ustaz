@@ -20,6 +20,7 @@ from app.models import (
     Topic,
     UsageDaily,
 )
+from app.orchestrator.answer_check import sql_queries, without_queries
 from app.orchestrator.graph import MAX_STEPS, TurnContext, turn_graph
 from app.orchestrator.state import SessionState
 from app.rag import add_material
@@ -393,6 +394,112 @@ def test_teacher_gets_the_mastery_of_the_topic(
     prior = client.post("/api/sessions/1/next", headers=headers).json()["p_known"]
     assert teacher_trace(test_engine).input["p_known"] == prior
     assert f"Mastery: {prior:.2f}" in contents[0]
+
+
+def test_sql_queries_are_found_in_blocks_and_inline_code() -> None:
+    text = (
+        "Use `WHERE`, for example `SELECT name FROM t`.\n"
+        "```sql\n-- rich ones\nSELECT a FROM t;\n"
+        "WITH x AS (SELECT 1) SELECT * FROM x;\n```"
+    )
+
+    assert sql_queries(text) == [
+        "SELECT a FROM t",
+        "WITH x AS (SELECT 1) SELECT * FROM x",
+        "SELECT name FROM t",
+    ]
+    assert without_queries(text) == "Use `WHERE`, for example ."
+
+
+def teacher_traces(engine: Engine) -> list[AgentTrace]:
+    with Session(engine) as db:
+        query = select(AgentTrace).where(AgentTrace.agent == "teacher")
+        return list(db.scalars(query.order_by(AgentTrace.id)))
+
+
+def reply_in_turn(monkeypatch: pytest.MonkeyPatch, replies: list[str]) -> list[list]:
+    calls: list[list] = []
+
+    def generate(model: str, system: str, messages: list) -> tuple[str, int, int]:
+        calls.append([system, messages])
+        return replies[len(calls) - 1], 10, 5
+
+    monkeypatch.setattr(fake, "generate", generate)
+    return calls
+
+
+SOLUTION = f"Like this:\n```sql\n{RIGHT};\n```\nSOURCES: 1"
+OTHER_EXAMPLE = (
+    "For example:\n```sql\nSELECT name FROM employees WHERE salary < 350\n```"
+)
+
+
+def test_reply_that_solves_an_unsolved_task_is_written_again(
+    client: TestClient,
+    headers: dict[str, str],
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = reply_in_turn(monkeypatch, [SOLUTION, OTHER_EXAMPLE])
+
+    # No task is open, yet the question is the task: its query gives the key's result.
+    response = client.post(
+        "/api/sessions/1/messages",
+        headers=headers,
+        json={"content": "Who earns more than 350?", "topic_id": 1},
+    )
+
+    assert response.json()["content"] == OTHER_EXAMPLE
+    first, second = teacher_traces(test_engine)
+    assert first.output["blocked_item_id"] == 1
+    assert second.input["mode"] == "explain"
+    assert second.input["blocked_query"] == RIGHT
+    assert second.output["blocked_item_id"] is None
+    assert f"<blocked_query>\n{RIGHT}\n</blocked_query>" in calls[1][1][-1]["content"]
+    assert "secret key" not in json.dumps(calls)
+
+
+def test_answer_of_a_solved_task_is_not_blocked(
+    client: TestClient,
+    headers: dict[str, str],
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
+    client.post(
+        "/api/sessions/1/attempts",
+        headers=headers,
+        json={"item_id": 1, "answer": RIGHT},
+    )
+    reply_in_turn(monkeypatch, [SOLUTION])
+
+    response = client.post(
+        "/api/sessions/1/messages",
+        headers=headers,
+        json={"content": "Show the query again", "topic_id": 1},
+    )
+
+    assert RIGHT in response.json()["content"]
+    (trace,) = teacher_traces(test_engine)
+    assert trace.output["blocked_item_id"] is None
+
+
+def test_reply_that_still_solves_the_task_loses_its_queries(
+    client: TestClient,
+    headers: dict[str, str],
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reply_in_turn(monkeypatch, [SOLUTION, SOLUTION])
+
+    response = client.post(
+        "/api/sessions/1/messages",
+        headers=headers,
+        json={"content": "Who earns more than 350?", "topic_id": 1},
+    )
+
+    assert response.json()["content"] == "Like this:"
+    assert [t.output["blocked_item_id"] for t in teacher_traces(test_engine)] == [1, 1]
 
 
 def imported_modules(path: Path) -> set[str]:

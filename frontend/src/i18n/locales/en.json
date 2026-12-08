@@ -148,6 +148,7 @@
   },
   "mentor": {
     "goToTopic": "Go to topic",
+    "openProgress": "Open progress",
     "mastery": "Mastery of “{{topic}}”",
     "learn": {
       "title": "start with an explanation of “{{topic}}”",

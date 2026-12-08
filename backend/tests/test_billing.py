@@ -54,6 +54,7 @@ def test_new_user_has_free_subscription(client: TestClient) -> None:
         "current_period_end": None,
         "messages_used_today": 0,
         "daily_message_limit": 20,
+        "provider": "mock",
     }
 
 

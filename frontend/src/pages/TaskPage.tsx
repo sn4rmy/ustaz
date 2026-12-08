@@ -28,7 +28,8 @@ function TaskSession({ sessionId }: { sessionId: number }) {
   const [result, setResult] = useState<AttemptResult | null>(null)
   const [checking, setChecking] = useState(false)
   const [loadingNext, setLoadingNext] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Translated when shown (errorText), so it follows a language switch.
+  const [error, setError] = useState<unknown>(null)
 
   if (!item) {
     return (
@@ -57,7 +58,7 @@ function TaskSession({ sessionId }: { sessionId: number }) {
       // A solved task is closed, so the chat no longer offers to go back to it.
       if (attempt.correct) chatStorage.removeTask(sessionId)
     } catch (err) {
-      setError(errorText(t, err))
+      setError(err)
     } finally {
       setChecking(false)
     }
@@ -73,7 +74,7 @@ function TaskSession({ sessionId }: { sessionId: number }) {
       setAnswer('')
       setResult(null)
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? t('task.noItems') : errorText(t, err))
+      setError(err instanceof ApiError && err.status === 404 ? 'task.noItems' : err)
     } finally {
       setLoadingNext(false)
     }
@@ -162,8 +163,20 @@ function TaskSession({ sessionId }: { sessionId: number }) {
                   {t('task.check')}
                 </Button>
                 <span className="text-xs text-muted">{t('task.shortcut')}</span>
+                {/* The result of an attempt is not kept, so after a visit to the chat
+                    this is the way to another task. */}
+                {!result && (
+                  <Button
+                    variant="ghost"
+                    className="ml-auto"
+                    loading={loadingNext}
+                    onClick={() => void nextTask()}
+                  >
+                    {t('task.skip')}
+                  </Button>
+                )}
               </div>
-              {error && <Alert>{error}</Alert>}
+              {error !== null && <Alert>{errorText(t, error)}</Alert>}
             </div>
           </div>
 

@@ -25,6 +25,8 @@ class SubscriptionOut(BaseModel):
     current_period_end: datetime | None
     messages_used_today: int
     daily_message_limit: int | None
+    # How Premium is paid for: the pricing page speaks of Paddle only with paddle.
+    provider: Literal["mock", "paddle"]
 
 
 class MockCheckout(BaseModel):
