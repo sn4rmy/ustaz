@@ -8,7 +8,7 @@ import type { AttemptResult, Item, MentorDecision } from '../api/types'
 import { AttemptResultView } from '../chat/AttemptResultView'
 import { chatStorage } from '../chat/storage'
 import { SchemaView } from '../chat/TaskParts'
-import { Alert, Button, Card } from '../components/ui'
+import { Alert, Badge, Button, Card } from '../components/ui'
 import { errorText } from '../i18n/errors'
 import type { ChatLocationState } from './ChatPage'
 
@@ -44,9 +44,11 @@ function TaskSession({ sessionId }: { sessionId: number }) {
     )
   }
   const current = item
+  // A right answer closes the task: the backend would refuse the same answer again.
+  const solved = result?.correct === true
 
   async function check() {
-    if (!answer.trim() || checking) return
+    if (!answer.trim() || checking || solved) return
     setChecking(true)
     setError(null)
     try {
@@ -117,7 +119,10 @@ function TaskSession({ sessionId }: { sessionId: number }) {
           <div>
             <div className="flex items-center justify-between gap-2">
               <h1 className="font-display tracking-tight text-lg font-semibold">{t('pages.task')}</h1>
-              <span className="text-xs text-muted">
+              <span className="flex items-center gap-2 text-xs text-muted">
+                {current.source === 'generated' && (
+                  <Badge className="bg-warning-soft text-warning">{t('chat.aiGenerated')}</Badge>
+                )}
                 {t('task.difficulty', { level: current.difficulty })}
               </span>
             </div>
@@ -150,7 +155,7 @@ function TaskSession({ sessionId }: { sessionId: number }) {
             />
             <div className="flex flex-col gap-3 px-4 pb-4">
               <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={() => void check()} loading={checking} disabled={!answer.trim()}>
+                <Button onClick={() => void check()} loading={checking} disabled={!answer.trim() || solved}>
                   {t('task.check')}
                 </Button>
                 <span className="text-xs text-muted">{t('task.shortcut')}</span>

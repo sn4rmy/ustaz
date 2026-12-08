@@ -240,6 +240,7 @@ interface RequestCardProps {
 function RequestCard({ group, open, onToggle, onSession }: RequestCardProps) {
   const { t, i18n } = useTranslation()
   const first = group[0]
+  const sessionId = first.session_id
   const time = new Intl.DateTimeFormat(i18n.language, {
     day: '2-digit',
     month: '2-digit',
@@ -255,15 +256,20 @@ function RequestCard({ group, open, onToggle, onSession }: RequestCardProps) {
         <time dateTime={first.created_at} className="font-medium tabular-nums">
           {time}
         </time>
-        <button
-          type="button"
-          className="font-medium text-primary hover:underline"
-          title={t('admin.traces.onlySession')}
-          onClick={() => onSession(first.session_id)}
-        >
-          {t('admin.traces.sessionNumber', { id: first.session_id })}
-        </button>
-        <span className="min-w-0 truncate text-muted">{first.user_email}</span>
+        {sessionId === null ? (
+          // Item generation by an admin runs outside a study session.
+          <span className="font-medium text-muted">{t('admin.traces.noSession')}</span>
+        ) : (
+          <button
+            type="button"
+            className="font-medium text-primary hover:underline"
+            title={t('admin.traces.onlySession')}
+            onClick={() => onSession(sessionId)}
+          >
+            {t('admin.traces.sessionNumber', { id: sessionId })}
+          </button>
+        )}
+        {first.user_email && <span className="min-w-0 truncate text-muted">{first.user_email}</span>}
         {group.length > 1 && (
           <span className="text-xs text-muted sm:ml-auto">
             {t('admin.traces.steps', { n: group.length })}

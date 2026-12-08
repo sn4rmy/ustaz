@@ -123,6 +123,7 @@ export function AttemptResultView({
             label={t('task.masteryLabel')}
             className="mt-2"
           />
+          {!mastery.counted && <p className="mt-2 text-xs text-muted">{t('task.notCounted')}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {result.correct ? (
