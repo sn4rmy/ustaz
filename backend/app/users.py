@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -28,5 +30,18 @@ def create_user(
 
 
 def get_plan(db: Session, user_id: int) -> str:
-    plan = db.scalar(select(Subscription.plan).where(Subscription.user_id == user_id))
-    return plan or "free"
+    subscription = db.scalar(
+        select(Subscription).where(Subscription.user_id == user_id)
+    )
+    if subscription is None:
+        return "free"
+    # Paddle ends a subscription with a webhook; the mock has no provider to do it,
+    # so its paid period is checked here.
+    period_end = subscription.current_period_end
+    if (
+        subscription.provider == "mock"
+        and period_end
+        and period_end < datetime.now(UTC)
+    ):
+        return "free"
+    return subscription.plan
