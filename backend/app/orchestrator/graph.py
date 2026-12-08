@@ -122,8 +122,12 @@ def teacher_input(state: SessionState, db: Session) -> TeacherInput:
         item_id = None
         if mode == "hint":
             item_id = state.get("open_item_id") or state.get("pending_item_id")
-    topic = db.get(Topic, topic_id) if topic_id is not None else None
     item = db.get(Item, item_id) if item_id is not None else None
+    # The open task may be of another topic than the one picked in the chat:
+    # the Teacher gets the topic of the task, so the hint is about one subject.
+    if item is not None:
+        topic_id = item.topic_id
+    topic = db.get(Topic, topic_id) if topic_id is not None else None
     p_known = None
     if topic_id is not None:
         p_known = current_p_known(db, state["student_id"], topic_id)

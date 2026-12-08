@@ -5,8 +5,7 @@ from sqlalchemy.orm import Session
 from app.billing.subscriptions import update_subscription
 from app.models import Subscription
 
-# Same period as the monthly Paddle price. Nothing turns the mock Premium off later:
-# without a provider there is no webhook to do it.
+# Same period as the monthly Paddle price.
 MOCK_PERIOD = timedelta(days=30)
 
 

@@ -333,6 +333,24 @@ def test_task_open_in_other_session_turns_explain_into_hint(
     assert trace.input["task_prompt"] == "Rich employees"
 
 
+def test_hint_uses_topic_of_open_task(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    client.post("/api/sessions/1/items/next", headers=headers, json={"topic_id": 1})
+
+    # The student picked another topic in the chat while the WHERE task is open.
+    client.post(
+        "/api/sessions/1/messages",
+        headers=headers,
+        json={"content": "How to sort?", "topic_id": 2},
+    )
+
+    trace = teacher_trace(test_engine)
+    assert trace.input["mode"] == "hint"
+    assert trace.input["topic_title"] == "WHERE"
+    assert trace.input["task_prompt"] == "Rich employees"
+
+
 def test_new_task_closes_tasks_of_other_sessions(
     client: TestClient, headers: dict[str, str], test_engine: Engine
 ) -> None:

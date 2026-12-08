@@ -22,10 +22,14 @@ from app.security import (
 )
 from app.users import create_user
 
-router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(limit_by_ip)])
+router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_by_ip)],
+)
 def register(data: RegisterRequest, db: DbSession) -> UserOut:
     try:
         user = create_user(db, data.email, data.password, data.name, data.language)
@@ -36,7 +40,7 @@ def register(data: RegisterRequest, db: DbSession) -> UserOut:
     return to_user_out(db, user)
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(limit_by_ip)])
 def login(data: LoginRequest, db: DbSession) -> TokenPair:
     user = db.scalar(select(User).where(User.email == data.email))
     # One error for both cases, so the response doesn't reveal which e-mails exist.
@@ -48,6 +52,8 @@ def login(data: LoginRequest, db: DbSession) -> TokenPair:
     )
 
 
+# Not limited by IP: a refresh token can't be guessed, and behind Docker Desktop
+# all clients share one address, so a limit here signed out users at random.
 @router.post("/refresh")
 def refresh(data: RefreshRequest, db: DbSession) -> AccessToken:
     user_id = user_id_from_token(data.refresh_token, "refresh")

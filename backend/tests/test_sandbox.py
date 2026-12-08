@@ -3,7 +3,7 @@ import re
 import pytest
 
 from app.sandbox import QueryResult, SandboxError, compare, describe, run_query, sqlite
-from app.scripts.seed import FIXTURE_PATH, TOPICS, load_items
+from app.scripts.seed import FIXTURE_PATH, MATERIALS_DIR, TOPICS, load_items
 
 FIXTURE = """
 CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER);
@@ -146,3 +146,19 @@ def test_seed_has_enough_runnable_items_per_topic() -> None:
             assert result.rows, item["answer_key"]
             has_order_by = re.search(r"\bORDER BY\b", item["answer_key"]) is not None
             assert item["ordered"] == has_order_by, item["answer_key"]
+
+
+def test_seed_materials_do_not_contain_answer_keys() -> None:
+    # The Teacher answers from the materials, so a solution written there would be
+    # given to the student before the attempt.
+    def words(text: str) -> str:
+        return " ".join(text.lower().replace(";", " ").split())
+
+    materials = {
+        path.name: words(path.read_text(encoding="utf-8"))
+        for path in MATERIALS_DIR.glob("*.md")
+    }
+    for topic_items in load_items().values():
+        for item in topic_items:
+            for name, text in materials.items():
+                assert words(item["answer_key"]) not in text, (name, item["prompt"])

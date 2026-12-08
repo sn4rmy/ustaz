@@ -52,7 +52,10 @@ function TaskSession({ sessionId }: { sessionId: number }) {
     setChecking(true)
     setError(null)
     try {
-      setResult(await itemsApi.attempt(sessionId, current.id, answer))
+      const attempt = await itemsApi.attempt(sessionId, current.id, answer)
+      setResult(attempt)
+      // A solved task is closed, so the chat no longer offers to go back to it.
+      if (attempt.correct) chatStorage.removeTask(sessionId)
     } catch (err) {
       setError(errorText(t, err))
     } finally {

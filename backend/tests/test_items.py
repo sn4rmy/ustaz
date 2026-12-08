@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -258,6 +260,31 @@ def test_only_task_of_topic_is_given_again(
 
     assert next_item(client, headers).json()["id"] == 1
     assert next_item(client, headers).json()["id"] == 1
+
+
+def test_tasks_given_at_once_in_two_sessions(
+    client: TestClient, headers: dict[str, str], test_engine: Engine
+) -> None:
+    # Giving a task closes the task open in the other sessions, so two requests at
+    # once used to lock each other's session: a deadlock and 500.
+    start_session(client, headers)
+
+    def give(session_id: int) -> int:
+        return client.post(
+            f"/api/sessions/{session_id}/items/next",
+            headers=headers,
+            json={"topic_id": 1},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for _ in range(5):
+            assert list(pool.map(give, [1, 2])) == [200, 200]
+
+    # The request that ran last closed the task of the other session.
+    with Session(test_engine) as db:
+        sessions = db.scalars(select(StudySession)).all()
+        open_tasks = [s.state.get("pending_item_id") for s in sessions]
+    assert len([item_id for item_id in open_tasks if item_id is not None]) == 1
 
 
 def test_retry_does_not_change_mastery(

@@ -170,9 +170,12 @@ def test_generated_items_are_saved_with_trace(
     request = calls[0]["messages"][0]["content"]
     assert "<topic>SELECT и WHERE</topic>" in request
     assert "INSERT INTO employees" in request
-    assert "Bank task 3" in request
-    # Three examples at most, the asked difficulty first.
-    assert "Bank task 4" not in request
+    examples, existing = request.split("<existing>")
+    assert "Bank task 3" in examples
+    # Three examples at most, the asked difficulty first; the others are listed
+    # only by their text, so the model does not repeat them.
+    assert "Bank task 4" not in examples
+    assert "Bank task 4" in existing
 
     [trace] = generation_traces(test_engine)
     assert trace.agent == "examiner"
@@ -268,6 +271,30 @@ def test_items_failing_the_check_are_rejected(
     assert reasons[1:3] == ["no_rows", "ordered_without_order_by"]
     assert reasons[3] == "sql_error: only SELECT and WITH queries are allowed"
     assert reasons[4] is None
+
+
+def test_item_with_result_of_existing_one_is_rejected(
+    client: TestClient,
+    admin: dict[str, str],
+    course: None,
+    test_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Other words, but the bank items' answer would be right for it too.
+    like_bank = {
+        **RICH,
+        "prompt": "Show every employee",
+        "answer_key": "SELECT name FROM employees WHERE salary > 0",
+    }
+    like_rich = {**RICH, "prompt": "Who earns more than 350?"}
+    use_replies(monkeypatch, [as_reply(like_bank, RICH, like_rich)])
+
+    result = generate(client, admin, count=3)
+
+    assert [item["prompt"] for item in result["body"]["created"]] == [RICH["prompt"]]
+    [trace] = generation_traces(test_engine)
+    reasons = [row["rejected"] for row in trace.output["items"]]
+    assert reasons == ["same_result", None, "same_result"]
 
 
 def test_student_cannot_generate(

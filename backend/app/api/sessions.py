@@ -25,6 +25,16 @@ def get_own_session(
 ) -> StudySession:
     # lock: the request changes the saved state, so two requests to one session
     # run one after another instead of overwriting each other's state.
+    if lock:
+        # Giving a task also changes the other sessions of the student (graph.py,
+        # examiner_give). Locking only the own session let two such requests each
+        # wait for the other's session: a deadlock. The student's row is locked
+        # first, so all changing requests of one student run in turn.
+        # key_share: FOR NO KEY UPDATE, so inserts that only reference the user
+        # (attempts, new sessions) are not blocked.
+        db.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
     session = db.get(StudySession, session_id, with_for_update=lock)
     # Someone else's session looks the same as a missing one.
     if session is None or session.user_id != user_id:

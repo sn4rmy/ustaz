@@ -37,6 +37,8 @@ export function configureAuth(hooks: AuthHooks | null): void {
 // Parallel requests that all got 401 share one refresh call.
 let refreshing: Promise<boolean> | null = null
 
+// false: the refresh token is no longer valid. Other errors (429, no network) are thrown,
+// so the tokens stay and the user is not signed out by a short failure.
 function refreshAccessToken(): Promise<boolean> {
   const refreshToken = tokens.refresh()
   if (!authHooks || !refreshToken) return Promise.resolve(false)
@@ -47,7 +49,10 @@ function refreshAccessToken(): Promise<boolean> {
       tokens.saveAccess(accessToken)
       return true
     })
-    .catch(() => false)
+    .catch((err: unknown) => {
+      if (err instanceof ApiError && err.status !== 401) throw err
+      return false
+    })
     .finally(() => {
       refreshing = null
     })
