@@ -5,6 +5,7 @@ import { authApi, usersApi } from '../api'
 import { ApiError, configureAuth } from '../api/client'
 import { tokens } from '../api/tokens'
 import type { RegisterRequest, User, UserUpdate } from '../api/types'
+import { chatStorage } from '../chat/storage'
 import { type AuthContextValue, type AuthStatus, AuthContext } from './context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     tokens.clear()
+    chatStorage.clear()
     setUser(null)
     setStatus('anonymous')
   }, [])
@@ -32,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     configureAuth({
       refresh: async (refreshToken) => (await authApi.refresh(refreshToken)).access_token,
       onSessionExpired: () => {
+        chatStorage.clear()
         setUser(null)
         setStatus('anonymous')
       },

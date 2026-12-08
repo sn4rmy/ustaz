@@ -5,7 +5,8 @@ import type { Item } from '../api/types'
 
 const SESSIONS_KEY = 'ustaz_sessions'
 const LAST_SESSION_KEY = 'ustaz_last_session'
-const TASK_KEY = (sessionId: number) => `ustaz_task_${sessionId}`
+const TASK_KEY_PREFIX = 'ustaz_task_'
+const TASK_KEY = (sessionId: number) => `${TASK_KEY_PREFIX}${sessionId}`
 
 interface SessionInfo {
   topicId?: number
@@ -53,5 +54,25 @@ export const chatStorage = {
 
   saveTask(sessionId: number, item: Item): void {
     writeJson(TASK_KEY(sessionId), item)
+  },
+
+  removeTask(sessionId: number): void {
+    try {
+      localStorage.removeItem(TASK_KEY(sessionId))
+    } catch {
+      // Nothing to remove without storage.
+    }
+  },
+
+  // On sign-out: the next user of this browser must not see these sessions and tasks.
+  clear(): void {
+    try {
+      const keys = Object.keys(localStorage).filter(
+        (key) => key === SESSIONS_KEY || key === LAST_SESSION_KEY || key.startsWith(TASK_KEY_PREFIX),
+      )
+      keys.forEach((key) => localStorage.removeItem(key))
+    } catch {
+      // Nothing to clear without storage.
+    }
   },
 }

@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agents.examiner import check_generated, generate_items
+from app.agents.examiner import TakenResult, check_generated, generate_items
 from app.models import AgentTrace, Item, Topic
+from app.sandbox import run_query
 
 # The model sees this many bank items of the topic as examples.
 EXAMPLES_COUNT = 3
@@ -42,13 +43,26 @@ def generate_topic_items(
     # Items of the asked difficulty go first: they show the model what it means.
     examples = sorted(bank, key=lambda item: item.difficulty != difficulty)
     examples = examples[:EXAMPLES_COUNT]
+    # Generated items too: a second generation must not repeat the first one.
+    topic_items = db.scalars(
+        select(Item)
+        .where(Item.topic_id == topic.id, Item.fixture == fixture)
+        .order_by(Item.id)
+    ).all()
+    existing = [item.prompt for item in topic_items if item not in examples]
+    taken = [
+        TakenResult(run_query(fixture, item.answer_key), item.ordered)
+        for item in topic_items
+    ]
 
-    generation = generate_items(topic.title, fixture, examples, count, difficulty)
+    generation = generate_items(
+        topic.title, fixture, examples, existing, count, difficulty
+    )
 
     created: list[Item] = []
     checked: list[dict] = []
     for candidate in generation.items:
-        reason = check_generated(candidate, fixture)
+        reason = check_generated(candidate, fixture, taken)
         item_id = None
         if reason is None:
             # The admin asked for this difficulty, so it wins over the model's guess.

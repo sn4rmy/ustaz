@@ -38,6 +38,9 @@ function ChatSession({ sessionId }: { sessionId: number }) {
   const navigate = useNavigate()
   const location = useLocation()
   const stored = chatStorage.session(sessionId)
+  // The task opened from this session and not solved yet: after a hint the student
+  // goes back to it instead of asking for a new one, which would replace it.
+  const savedTask = chatStorage.task(sessionId)
 
   const [topics, setTopics] = useState<Topic[]>([])
   const [topicId, setTopicId] = useState<number | undefined>(stored?.topicId)
@@ -304,6 +307,14 @@ function ChatSession({ sessionId }: { sessionId: number }) {
             >
               {t('chat.actions.notUnderstood')}
             </Button>
+            {savedTask && (
+              <Button
+                className="min-h-9 shrink-0 px-3.5 text-xs"
+                onClick={() => navigate(`/chat/${sessionId}/task`, { state: { item: savedTask } })}
+              >
+                {t('chat.actions.backToTask')}
+              </Button>
+            )}
             <Button
               variant="secondary"
               className="min-h-9 shrink-0 px-3.5 text-xs"

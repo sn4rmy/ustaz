@@ -1,12 +1,11 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Badge } from '../components/ui'
 import { gsap, useGSAP } from '../motion/scroll'
 import { MEDIA } from '../motion/tokens'
 import { SectionLabel } from './SectionLabel'
 
-// Example values: the real per-topic mastery comes later, from the Mentor.
+// Example values: a student sees their own mastery on the progress page.
 const MASTERY = [86, 71, 54, 32, 12]
 
 interface TopicText {
@@ -60,10 +59,7 @@ export function ProgressScene() {
     <section ref={root} className="border-y border-border bg-surface">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-center md:py-28">
         <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <SectionLabel number="05" text={t('landing.progress.label')} />
-            <Badge className="bg-warning-soft text-warning">{t('landing.progress.soon')}</Badge>
-          </div>
+          <SectionLabel number="05" text={t('landing.progress.label')} />
           <h2 className="mt-4 font-display text-3xl font-bold tracking-tight text-balance sm:text-5xl">
             {t('landing.progress.title')}
           </h2>

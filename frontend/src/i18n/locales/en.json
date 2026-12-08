@@ -114,7 +114,8 @@
       "explain": "Explain the topic",
       "hint": "Hint",
       "notUnderstood": "I don't get it",
-      "task": "Give me a task"
+      "task": "Give me a task",
+      "backToTask": "Back to the task"
     },
     "agents": {
       "teacher": "Teacher",
@@ -378,7 +379,6 @@
       "label": "Progress by topic",
       "title": "See what you have mastered",
       "text": "The Mentor estimates how well you know each topic and shows it on a scale.",
-      "soon": "Soon",
       "example": "Example"
     },
     "pricing": {

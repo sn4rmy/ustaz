@@ -190,13 +190,13 @@ SELECT name FROM employees WHERE name = "name";
 `NULL` означает «значение неизвестно». Это не ноль и не пустая строка. Любое сравнение с `NULL` через `=` даёт не «истину», а `NULL`, и строка в результат не попадает. Поэтому такой запрос ничего не вернёт:
 
 ```sql
-SELECT name FROM employees WHERE department_id = NULL;   -- ошибка логики
+SELECT name FROM employees WHERE salary = NULL;   -- ошибка логики
 ```
 
 Правильно писать `IS NULL` и `IS NOT NULL`:
 
 ```sql
-SELECT name FROM employees WHERE department_id IS NULL;
+SELECT name FROM employees WHERE salary IS NULL;
 ```
 
 Значение по умолчанию вместо `NULL` подставляет `COALESCE`:

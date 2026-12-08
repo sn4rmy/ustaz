@@ -70,14 +70,17 @@ def test_sign_in_requests_share_one_limit_per_ip(
 
     register = client.post("/api/auth/register", json=STUDENT)
     tokens = login(client, STUDENT).json()
+    third = login(client, STUDENT)
+    fourth = login(client, STUDENT)
+    # Refresh is not counted and works over the limit.
     refresh = client.post(
         "/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
     )
-    fourth = login(client, STUDENT)
 
     assert register.status_code == 201
-    assert refresh.status_code == 200
+    assert third.status_code == 200
     assert_too_many_requests(fourth)
+    assert refresh.status_code == 200
 
 
 def test_password_guessing_is_stopped(

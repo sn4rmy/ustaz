@@ -116,6 +116,8 @@ def test_answer_has_citations_and_ai_mark(
     # The language comes from the profile, the materials go in as data.
     assert "Answer in Russian" in calls[0]["system"]
     assert "GROUP BY splits rows" in calls[0]["messages"][-1]["content"]
+    # Repeated last, so a history in another language does not win.
+    assert calls[0]["messages"][-1]["content"].endswith("Answer in Russian.")
 
 
 @pytest.mark.usefixtures("course")
