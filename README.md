@@ -93,7 +93,7 @@ Needs [Git](https://git-scm.com) and [Docker Desktop](https://www.docker.com/pro
    cd ustaz
    ```
 
-1. Create the settings file and set `JWT_SECRET` in it: any random string of at least 32 characters. For a real LLM also set `GEMINI_API_KEY`, or use `LLM_PROVIDER=fake` to run without a key (the chat then answers with stub text).
+1. Create the settings file and set `JWT_SECRET` in it: any random string of at least 32 characters. For a real LLM also set `GEMINI_API_KEY` (with `LLM_PROVIDER=anthropic` also `ANTHROPIC_API_KEY` and the `*_MODEL` settings, see `.env.example`), or use `LLM_PROVIDER=fake` to run without a key (the chat then answers with stub text).
 
    ```bash
    cp .env.example .env    # Windows: copy .env.example .env
